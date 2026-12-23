@@ -1,0 +1,13 @@
+# Format satu barang per baris:
+# Nama barang | label = harga | label = harga
+# Harga boleh ditulis 2,5k / 28k / 2500 / 28.000
+# Contoh: Nama Barang | 1 pcs = 2,5k | 1 pak = 28k
+Magnum Kretek | 1 bungkus = 15k
+Magnum Max Hitam | 1 bungkus = 14k
+Sampoerna Kretek | 1 batang = 1,5k | 1 bungkus = 18k
+DJI SamSoe Kretek | 1 batang 2k | 1 bungkus 22k
+SamSoe [Revil] | 1 batang = 2k | 1 bungkus = 24k
+Envio Kretek | 1 batang = 1,5k | 4 batang = 5k | 1 bungkus = 14k
+Bhumi Kretek | 1 batang = 1k | 1 bungkus = 11k
+Raja Daun Kretek | 1 batang = 1k | 1 bungkus = 15k
+Jazy Kretek | 1 bungkus = 12k

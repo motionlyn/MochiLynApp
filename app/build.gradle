@@ -1,0 +1,82 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Nomor build otomatis naik tiap eksekusi GitHub Actions supaya APK baru bisa dipasang di atas yang lama.
+def runNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+
+android {
+    namespace 'mochilynapp.com'
+    compileSdk 34
+    ndkVersion '26.1.10909125'
+
+    defaultConfig {
+        applicationId 'mochilynapp.com'
+        minSdk 24
+        targetSdk 34
+        versionCode 100 + runNumber
+        versionName '1.0.0'
+
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+        }
+        externalNativeBuild {
+            cmake {
+                cppFlags '-std=c++17'
+                arguments '-DANDROID_STL=c++_static'
+            }
+        }
+    }
+
+    // Kunci tanda tangan: kalau rahasia KEYSTORE_BASE64 di GitHub diisi, workflow memakainya (kunci pribadi).
+    // Kalau tidak, dipakai app/mochilyn-debug.jks (kunci umum di repo ini) supaya pembaruan tetap bisa dipasang di atas versi lama.
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('MOCHI_KEYSTORE') ?: 'mochilyn-debug.jks')
+            storePassword System.getenv('MOCHI_KEYSTORE_PASS') ?: 'mochilyn'
+            keyAlias System.getenv('MOCHI_KEY_ALIAS') ?: 'mochilyn'
+            keyPassword System.getenv('MOCHI_KEY_PASS') ?: 'mochilyn'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    // Website (folder ../www) dibundel ke dalam APK sebagai asset, jadi aplikasi tetap jalan walau domain mati.
+    sourceSets {
+        main {
+            assets.srcDirs = ['src/main/assets', '../www']
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.22.1'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging false
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.11.0'
+}

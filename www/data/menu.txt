@@ -1,0 +1,22 @@
+# Daftar kategori dan sub kategori.
+# [Nama Kategori]  -> kategori baru (muncul sebagai kotak di halaman awal)
+# Nama Sub | file.txt -> sub kategori di bawah kategori itu, datanya diambil dari file.txt
+# Kategori dengan satu sub saja tampil tanpa tab.
+# Baris yang diawali tanda # diabaikan.
+
+[Harga Rokok]
+Filter | data/rokok-filter.txt
+Kretek | data/rokok-kretek.txt
+
+[Harga Barang Rumah]
+Dapur | data/rumah-dapur.txt
+Kamar Mandi | data/rumah-kamar-mandi.txt
+Bumbu | data/rumah-bumbu.txt
+Sabun | data/rumah-sabun.txt
+
+[Harga Minuman & Kopi]
+Minuman Botol | data/minuman-botol.txt
+Kopi | data/kopi.txt
+
+[Barang Lainnya]
+Semua | data/lainnya.txt

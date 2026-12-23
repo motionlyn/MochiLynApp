@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#3A0F2E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="img/icon-192.png?v=124">
+<link rel="apple-touch-icon" href="img/icon-192.png?v=124">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MochiLyn">
+<title>MochiLyn</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://drive.google.com">
+<link rel="preconnect" href="https://lh3.googleusercontent.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&display=swap" rel="stylesheet">
+<script>try{var t=localStorage.getItem('tema');if(t==='gelap'||t==='terang')document.documentElement.dataset.tema=t;var u=localStorage.getItem('tema_ui');if(u==='simple'||u==='klasik')document.documentElement.dataset.ui=u;var g=localStorage.getItem('tema_gaya');if(g==='lama'||g==='hijau'){document.documentElement.dataset.gaya=g;document.querySelector('meta[name=theme-color]').setAttribute('content',g==='hijau'?'#0B3D26':'#12342B')}}catch(e){}</script>
+<link rel="stylesheet" href="style.css?v=306">
+<link rel="stylesheet" href="ui124.css?v=128">
+</head>
+<body>
+<header class="top">
+  <a id="svBtn" class="sv-pill" href="#statusserver" title="Status server: memeriksa…" aria-label="Status server"><i></i><span>Server</span></a>
+  <button id="chatBtn" class="chat-btn" type="button" aria-haspopup="dialog" hidden>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.6A8 8 0 1 1 21 12z"/></svg>
+    <span>Chat</span>
+  </button>
+  <a href="#" class="brand"><img class="brand-logo" src="img/logo.png?v=124" alt="" width="38" height="38" decoding="async"><span>MochiLyn</span></a>
+  <button id="dmBtn" class="dm-btn" type="button" aria-label="Chat pribadi" hidden>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+    <b id="dmBadge" class="dm-badge" hidden>0</b>
+  </button>
+  <button id="botTop" class="dm-btn" type="button" aria-label="Bot MochaLyn" title="MochaLyn [bot]" hidden>🤖</button>
+  <button id="jsBtn" class="dm-btn dm-js" type="button" aria-label="Scrape JS" title="Scrape JS" hidden>{ }</button>
+  <button id="ssBtn" class="dm-btn dm-js" type="button" aria-label="Scrape + Stream" title="Scrape + Stream" hidden>▶</button>
+  <button id="vcBtn" class="dm-btn" type="button" aria-label="Voice room" title="Voice room" hidden>🎙</button>
+  <button type="button" class="call-pill call-float" hidden>📞 Dalam panggilan</button>
+  <span id="ownerTag" class="owner-tag" hidden>Mode Owner</span>
+  <button id="userBtn" class="owner-btn" type="button" hidden>User</button>
+  <button id="ownerBtn" class="owner-btn" type="button">Owner</button>
+</header>
+<div id="saldoBar" class="saldo-bar" hidden>
+  <button type="button" id="saldoInfo" class="saldo-info" aria-label="Lihat Saldo Mochi dan riwayat"><span class="saldo-l">Saldo Mochi:</span> <b id="saldoVal">…</b></button>
+  <button type="button" id="saldoPlus" class="saldo-plus" aria-label="Top-up Saldo Mochi">+</button>
+</div>
+<main id="app" aria-live="polite"></main>
+
+<dialog id="loginDlg">
+  <form id="loginForm">
+    <h2>Login Khusus Owner</h2>
+    <label class="fld">Username<input id="lu" autocomplete="username" autocapitalize="none" required></label>
+    <label class="fld">Password<input id="lp" type="password" autocomplete="current-password" required></label>
+    <p class="err" id="loginErr" role="alert"></p>
+    <div class="row"><button type="button" class="btn ghost" id="loginCancel">Batal</button><button class="btn">Masuk</button></div>
+  </form>
+</dialog>
+
+<dialog id="editDlg">
+  <form id="editForm">
+    <h2 id="editTitle">Tambah barang</h2>
+    <label class="fld">Nama barang<input id="en" required></label>
+    <div class="img-field"><img id="enImg" class="item-img" alt="" hidden><div class="row ig-row"><button type="button" class="mini" id="enPick">📷 Foto barang</button><button type="button" class="mini danger" id="enDel" hidden>Hapus foto</button></div></div>
+    <div id="rows"></div>
+    <button type="button" class="btn ghost" id="addRow">+ Tambah harga</button>
+    <p class="err" id="editErr" role="alert"></p>
+    <div class="row"><button type="button" class="btn ghost" id="editCancel">Batal</button><button class="btn">Simpan</button></div>
+  </form>
+</dialog>
+
+<dialog id="chatDlg" class="chat" aria-label="Chat Global">
+  <div class="chat-head">
+    <button type="button" class="chat-x" id="chatClose" aria-label="Kembali">←</button>
+    <button type="button" class="ava-btn" id="chatPp" aria-label="Foto profil" hidden><span class="ava" id="chatPpAva"></span></button>
+    <strong>Chat Global</strong>
+    <button type="button" class="call-pill" hidden>📞 Dalam panggilan</button>
+    <span id="chatWho" class="chat-who"></span>
+    <button type="button" class="mini" id="chatOut" hidden>Keluar</button>
+  </div>
+
+  <section id="chatAuth" class="chat-auth" hidden>
+    <div class="chat-cta"><h3>Masuk dulu untuk chat</h3><p>Login sekarang ada di halaman sendiri (<b>/login</b>). Setelah masuk kamu kembali ke sini.</p><button type="button" class="btn" id="chatGoLogin">Buka halaman Login</button><button type="button" class="btn ghost" id="chatGuest">Lanjut tanpa login (lihat saja)</button></div>
+    <div class="tabs" role="tablist" hidden>
+      <button type="button" role="tab" class="tab" id="tabMasuk" aria-selected="true">Masuk</button>
+      <button type="button" role="tab" class="tab" id="tabDaftar" aria-selected="false">Daftar</button>
+    </div>
+    <form id="chatAuthForm" hidden>
+      <label class="fld" id="cuWrap">Username<input id="cu" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></label>
+      <label class="fld" id="ceWrap" hidden>Email<input id="ce" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254"></label>
+      <label class="fld" id="cpWrap">Password<input id="cp" type="password" autocomplete="current-password" maxlength="64" required></label>
+      <label class="fld" id="cp2Wrap" hidden>Ulangi password<input id="cp2" type="password" autocomplete="new-password" maxlength="64"></label>
+      <label class="fld" id="cotpWrap" hidden>Kode OTP dari email<input id="cotp" inputmode="numeric" autocomplete="one-time-code" maxlength="10" pattern="[0-9 ]{6,10}" placeholder="6 digit"></label>
+      <p class="hint" id="cotpInfo"></p>
+      <div class="row" id="cotpBar" hidden><button type="button" class="mini" id="cResend">Kirim ulang kode</button><button type="button" class="mini" id="cBack">Ubah data</button></div>
+      <p class="err" id="chatAuthErr" role="alert"></p>
+      <button class="btn" id="chatAuthBtn">Masuk</button>
+      <div class="row" id="cLinks"><button type="button" class="mini" id="cLupa">Lupa sandi?</button><button type="button" class="mini" id="cLupaBack" hidden>Kembali ke Masuk</button></div>
+      <p class="hint" id="chatAuthHint"></p>
+    </form>
+  </section>
+
+  <section id="chatRoom" class="chat-room" hidden>
+    <p class="chat-tip" id="guestBar" hidden>Mode lihat saja: tidak bisa chat atau upload. <button type="button" class="mini" id="guestLogin">Masuk / Daftar</button></p>
+    <p class="chat-tip">Ada bug, error, atau saldo tidak masuk? Chat admin lewat tombol ✉ (chat pribadi) di atas.</p>
+    <div id="chatList" class="chat-list" aria-live="polite"></div>
+    <form id="chatForm" class="chat-form" autocomplete="off">
+      <p class="err" id="chatErr" role="alert"></p>
+      <div id="replyBar" class="reply-bar" hidden><span id="replyTxt"></span><button type="button" id="replyX" aria-label="Batal membalas">×</button></div>
+      <div id="sugg" class="sugg" hidden></div>
+      <div id="stkPanel" class="stk-wrap" hidden></div>
+      <div class="chat-send">
+        <button type="button" class="stk-btn" id="stkBtn" aria-label="Pilih stiker">Stiker</button>
+        <input id="cm" maxlength="500" placeholder="Tulis pesan atau @tag…" autocomplete="off" aria-label="Pesan">
+        <button class="btn" id="chatSend">Kirim</button>
+      </div>
+    </form>
+  </section>
+</dialog>
+
+<div id="callRing" class="call-ring" popover="manual" role="alertdialog" aria-label="Telepon masuk"></div>
+<script src="dialog.js?v=131"></script>
+<script src="tgapp.js?v=175"></script>
+<script src="config.js"></script>
+<script src="wall.js?v=131"></script>
+<script src="qr.js?v=103"></script>
+<script src="app.js?v=306"></script>
+<script src="troli.js?v=131"></script>
+<script src="menu.js?v=306"></script>
+<script src="games.js?v=166"></script>
+<script src="catur-engine.js?v=1"></script>
+<script src="catur.js?v=2"></script>
+<script src="rpg-audio.js?v=103"></script>
+<script src="rpg.js?v=103"></script>
+<script src="saldo.js?v=214"></script>
+<script src="stiker.js?v=131"></script>
+<script src="dm.js?v=131"></script>
+<script src="call.js?v=204"></script>
+<script src="bot.js?v=149"></script>
+<script src="scrape.js?v=162"></script>
+<script src="scrapestream.js?v=246"></script>
+<script src="livecode.js?v=131"></script>
+<script src="wabot.js?v=254"></script>
+<script src="wabot2.js?v=254"></script>
+<script src="musik.js?v=178"></script>
+<script src="tele.js?v=131"></script>
+<script src="tepub.js?v=164"></script>
+<script src="servermc.js?v=131"></script>
+<script src="tiktok.js?v=131"></script>
+<script src="mochidown.js?v=242"></script>
+<script src="esrgan.js?v=234"></script>
+<script src="vhd.js?v=248"></script>
+<script src="apirest.js?v=251"></script>
+<script src="templateviral.js?v=317"></script>
+<script src="girlfriendgpt.js?v=300"></script>
+<script src="statusserver.js?v=306"></script>
+<script src="amzcloud.js?v=317"></script>
+<script src="banner.js?v=245"></script>
+<script src="mochaai.js?v=241"></script>
+<script src="animelyn.js?v=243"></script>
+<script src="anprofil.js?v=175"></script>
+<script src="mangalyn.js?v=175"></script>
+<script src="nimegami.js?v=168"></script>
+<script src="login.js?v=214"></script>
+<script src="kustom.js?v=182"></script>
+<script src="idakun.js?v=175"></script>
+<script src="owner.js?v=214"></script>
+<script src="reels.js?v=144"></script>
+<script src="gifpp.js?v=139"></script>
+<script src="ring.js?v=140"></script>
+<script src="anfast.js?v=103"></script>
+<script src="anload.js?v=103"></script>
+<script src="anroom.js?v=145"></script>
+<script src="autoscroll.js?v=103"></script>
+<script src="gambar.js?v=131"></script>
+<script src="premium-foto.js?v=103"></script>
+<script src="upscale.js?v=103"></script>
+<script src="bigjpg.js?v=131"></script>
+<script src="bigjpg2.js?v=131"></script>
+<script src="alighlyn.js?v=136"></script>
+<script src="alighlyn2.js?v=136"></script>
+<script src="preset.js?v=247"></script>
+<script src="efisien.js?v=103"></script>
+<script src="riwayat.js?v=220"></script>
+<script src="home.js?v=306"></script>
+<script src="tata.js?v=179"></script>
+<script src="sesi.js?v=125"></script>
+<script src="updater.js?v=132"></script>
+<script src="pwa.js?v=155"></script>
+<script src="autoupdate.js?v=253"></script>
+</body>
+</html>

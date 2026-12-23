@@ -1,0 +1,5 @@
+# Format satu barang per baris:
+# Nama barang | label = harga | label = harga
+# Harga boleh ditulis 2,5k / 28k / 2500 / 28.000
+Air Galon | 1 galon = 6k
+Gas LPG | 1 tabung = 23k

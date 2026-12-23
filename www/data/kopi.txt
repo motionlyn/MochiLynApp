@@ -1,0 +1,7 @@
+# Format satu barang per baris:
+# Nama barang | label = harga | label = harga
+# Harga boleh ditulis 2,5k / 28k / 2500 / 28.000
+Kapal Api | 1 Pcs [mentah] = 2k | 1 Gelas [seduh] = 4k
+Abc Plus | 1 Pcs [mentah] = 1k | 1 Gelas [seduh] = 4k
+Kapal Api One | 1 Pcs [mentah] = 2k | 1 Gelas [seduh] = 4k
+Liong Bulan | 1 Pcs [mentah] = 2k | 1 Gelas [seduh] = 4k

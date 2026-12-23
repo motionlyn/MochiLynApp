@@ -1,0 +1,5 @@
+/* MochiLyn App: tata letak versi aplikasi (layar penuh, tanpa efek seleksi teks di tombol, area aman poni / gestur) */
+html.mochi-app, html.mochi-app body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+html.mochi-app button, html.mochi-app .btn, html.mochi-app .mini, html.mochi-app a.tile { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+html.mochi-app body { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+html.mochi-app header, html.mochi-app .top, html.mochi-app #top { padding-top: max(0px, env(safe-area-inset-top)); }
