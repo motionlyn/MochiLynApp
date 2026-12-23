@@ -2,5 +2,5 @@
 <resources>
     <color name="bg">#FF3A0F2E</color>
     <color name="bar">#FF3A0F2E</color>
-    <color name="ic_bg">#FF000000</color>
+    <color name="ic_bg">#FF3A0F2E</color>
 </resources>

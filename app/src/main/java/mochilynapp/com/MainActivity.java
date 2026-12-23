@@ -164,7 +164,8 @@ public class MainActivity extends Activity {
     /** "build|url apk" kalau rilis GitHub terbaru lebih baru dari yang terpasang, selain itu null. */
     private String cekApk() {
         try {
-            long sekarang = Build.VERSION.SDK_INT >= 28 ? getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode() : getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            String vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            long sekarang = vn != null && vn.matches("\\d+\\.\\d+\\.\\d+") ? Long.parseLong(vn.substring(vn.lastIndexOf('.') + 1)) : 0;
             HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/motionlyn/MochiLynApp/releases/latest").openConnection();
             c.setConnectTimeout(15000); c.setReadTimeout(20000); c.setRequestProperty("Accept", "application/vnd.github+json");
             if (c.getResponseCode() != 200) return null;
@@ -174,7 +175,7 @@ public class MainActivity extends Activity {
             String tag = j.optString("tag_name", "");
             if (!tag.matches("build-\\d{1,6}")) return null;
             int n = Integer.parseInt(tag.substring(6));
-            if (100 + n <= sekarang) return null;
+            if (n <= sekarang) return null;
             org.json.JSONArray as = j.optJSONArray("assets");
             String url = j.optString("html_url", "");
             for (int i = 0; as != null && i < as.length(); i++) { String u = as.getJSONObject(i).optString("browser_download_url", ""); if (u.endsWith(".apk")) { url = u; break; } }

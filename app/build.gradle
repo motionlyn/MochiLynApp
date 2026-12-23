@@ -14,8 +14,9 @@ android {
         applicationId 'mochilynapp.com'
         minSdk 24
         targetSdk 34
-        versionCode 100 + runNumber
-        versionName '1.0.0'
+        // versionCode = menit sejak 1970 (selalu naik, tidak pernah lebih kecil dari APK lama); nomor build ada di versionName "1.0.<build>"
+        versionCode((int) System.currentTimeMillis().intdiv(60000L))
+        versionName "1.0.${runNumber}"
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
@@ -36,6 +37,9 @@ android {
             storePassword System.getenv('MOCHI_KEYSTORE_PASS') ?: 'mochilyn'
             keyAlias System.getenv('MOCHI_KEY_ALIAS') ?: 'mochilyn'
             keyPassword System.getenv('MOCHI_KEY_PASS') ?: 'mochilyn'
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
