@@ -11,7 +11,7 @@ android {
     ndkVersion '26.1.10909125'
 
     defaultConfig {
-        applicationId 'mochilynapp.com'
+        applicationId 'mochilynapp.com.app'
         minSdk 24
         targetSdk 34
         // versionCode = menit sejak 1970 (selalu naik, tidak pernah lebih kecil dari APK lama); nomor build ada di versionName "1.0.<build>"
