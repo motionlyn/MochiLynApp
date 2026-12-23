@@ -8,6 +8,8 @@
   try { delete Navigator.prototype.serviceWorker; } catch (e) { /* abaikan */ }
   try { if (navigator.serviceWorker) Object.defineProperty(navigator, 'serviceWorker', { get: function () { return undefined; } }); } catch (e) { /* abaikan */ }
 
+  window.mochiCekUpdate = function () { B.checkUpdate(T); };
+
   // 2) Unduhan blob:/data: -> Download/MochiLynD (potongan base64 ke bridge)
   function baca(blob, awal, akhir) {
     return new Promise(function (ok, no) {

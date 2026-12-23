@@ -37,6 +37,9 @@ public class AppBridge {
         return "MochiLyn App " + "1.0.0" + " | " + (MochiEngine.ok ? MochiEngine.nInfo() : "mesin native tidak dimuat");
     }
 
+    /** Cek pembaruan data situs + aplikasi sekarang (hasil berupa dialog / toast). */
+    @JavascriptInterface public void checkUpdate(String t) { if (!bad(t)) act.runOnUiThread(() -> act.cekPembaruan(true)); }
+
     @JavascriptInterface public boolean chessReady(String t) { return !bad(t) && MochiEngine.ok; }
 
     /** Mulai berpikir di thread terpisah; hasil dikirim ke window.__mochiChess(id, "uci|skor|depth|node|jenis"). */

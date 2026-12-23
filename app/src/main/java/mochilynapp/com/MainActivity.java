@@ -42,6 +42,9 @@ public class MainActivity extends Activity {
     private WebViewAssetLoader loader;
     private ValueCallback<Uri[]> fileCb;
     private PermissionRequest pendingPerm;
+    private Ota ota;
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean cekJalan = false;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override protected void onCreate(Bundle b) {
@@ -53,7 +56,13 @@ public class MainActivity extends Activity {
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
 
-        loader = new WebViewAssetLoader.Builder().setDomain(HOST).addPathHandler("/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
+        ota = new Ota(this);
+        final WebViewAssetLoader.AssetsPathHandler bawaan = new WebViewAssetLoader.AssetsPathHandler(this);
+        // data situs: hasil pembaruan dari website (Ota) dulu, kalau tidak ada pakai yang dibundel di APK
+        loader = new WebViewAssetLoader.Builder().setDomain(HOST).addPathHandler("/", path -> {
+            WebResourceResponse r = ota.buka(path);
+            return r != null ? r : bawaan.handle(path);
+        }).build();
         bridge = new AppBridge(this, web);
 
         WebSettings s = web.getSettings();
@@ -66,7 +75,7 @@ public class MainActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         s.setUserAgentString(s.getUserAgentString() + " MochiLynApp/1.0");
         CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookie(web, true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         if (Build.VERSION.SDK_INT >= 26) web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         web.setBackgroundColor(0xFF3A0F2E);
         web.addJavascriptInterface(bridge, "MochiApp");
@@ -120,7 +129,61 @@ public class MainActivity extends Activity {
         });
 
         if (b == null) web.loadUrl(HOME); else web.restoreState(b);
+        ui.postDelayed(this::cekPembaruan, 4000);
     }
+
+    /** Pembaruan: (1) data situs dari www.hiurakyuu.web.id, (2) APK baru dari GitHub Releases. Otomatis tiap buka aplikasi (maks. 1x / 20 menit); manual lewat window.mochiCekUpdate(). */
+    void cekPembaruan() { cekPembaruan(false); }
+    void cekPembaruan(final boolean manual) {
+        if (cekJalan || web == null) return;
+        if (!manual && System.currentTimeMillis() - ota.terakhirCek() < 20 * 60 * 1000L) return;
+        cekJalan = true;
+        new Thread(() -> {
+            final Ota.Hasil h = ota.perbarui();
+            ota.catatCek();
+            final String apk = cekApk();
+            runOnUiThread(() -> {
+                cekJalan = false;
+                if (isFinishing()) return;
+                if (h.baru) {
+                    new android.app.AlertDialog.Builder(this).setTitle("Pembaruan situs").setMessage("Data aplikasi terbaru (" + h.versi + ") sudah diunduh dari website. Muat ulang sekarang?")
+                        .setPositiveButton("Muat ulang", (d, w) -> { if (web != null) web.loadUrl(HOME); })
+                        .setNegativeButton("Nanti", null).show();
+                } else if (manual && h.galat.isEmpty()) android.widget.Toast.makeText(this, "Data situs sudah terbaru (" + ota.versiAktif() + ")", android.widget.Toast.LENGTH_SHORT).show();
+                else if (manual) android.widget.Toast.makeText(this, "Cek pembaruan gagal: " + h.galat, android.widget.Toast.LENGTH_LONG).show();
+                if (apk != null) {
+                    final String[] p = apk.split("\\|", 2);
+                    new android.app.AlertDialog.Builder(this).setTitle("Aplikasi versi baru").setMessage("MochiLyn App build " + p[0] + " tersedia. Unduh sekarang?")
+                        .setPositiveButton("Unduh", (d, w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(p[1]))); } catch (Throwable e) { /* abaikan */ } })
+                        .setNegativeButton("Nanti", null).show();
+                }
+            });
+        }).start();
+    }
+
+    /** "build|url apk" kalau rilis GitHub terbaru lebih baru dari yang terpasang, selain itu null. */
+    private String cekApk() {
+        try {
+            long sekarang = Build.VERSION.SDK_INT >= 28 ? getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode() : getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/motionlyn/MochiLynApp/releases/latest").openConnection();
+            c.setConnectTimeout(15000); c.setReadTimeout(20000); c.setRequestProperty("Accept", "application/vnd.github+json");
+            if (c.getResponseCode() != 200) return null;
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) { byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) > 0) bo.write(buf, 0, n); }
+            org.json.JSONObject j = new org.json.JSONObject(bo.toString("UTF-8"));
+            String tag = j.optString("tag_name", "");
+            if (!tag.matches("build-\\d{1,6}")) return null;
+            int n = Integer.parseInt(tag.substring(6));
+            if (100 + n <= sekarang) return null;
+            org.json.JSONArray as = j.optJSONArray("assets");
+            String url = j.optString("html_url", "");
+            for (int i = 0; as != null && i < as.length(); i++) { String u = as.getJSONObject(i).optString("browser_download_url", ""); if (u.endsWith(".apk")) { url = u; break; } }
+            return url.startsWith("https://github.com/") ? n + "|" + url : null;
+        } catch (Throwable e) { return null; }
+    }
+
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); }
+
 
     /** Sisipkan token + overlay ke index.html (sebelum skrip situs jalan). */
     private WebResourceResponse suntikHtml(WebResourceResponse res) {
@@ -182,6 +245,6 @@ public class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); if (web != null) web.saveState(b); }
     @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
-    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
+    @Override protected void onResume() { super.onResume(); if (web != null) { web.onResume(); ui.postDelayed(this::cekPembaruan, 2500); } }
     @Override protected void onDestroy() { if (web != null) { web.destroy(); web = null; } super.onDestroy(); }
 }
