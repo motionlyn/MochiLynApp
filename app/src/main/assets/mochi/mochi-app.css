@@ -3,3 +3,15 @@ html.mochi-app, html.mochi-app body { overscroll-behavior: none; -webkit-tap-hig
 html.mochi-app button, html.mochi-app .btn, html.mochi-app .mini, html.mochi-app a.tile { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 html.mochi-app body { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 html.mochi-app header, html.mochi-app .top, html.mochi-app #top { padding-top: max(0px, env(safe-area-inset-top)); }
+
+/* Update aplikasi */
+.hmb-upd small{margin-left:auto;opacity:.8;font-weight:700;padding-left:8px}
+.hmb-upd.baru small{color:#30a46c;opacity:1}
+.mu-bg{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;padding:16px}
+.mu-box{width:100%;max-width:380px;background:var(--card,#2a1022);color:var(--ink,#fff);border:2px solid var(--ink,#fff);border-radius:14px;padding:16px 16px 14px;box-shadow:4px 4px 0 var(--ink,#fff)}
+.mu-box h3{margin:0 0 10px}
+.mu-box dl{margin:0 0 8px;display:grid;grid-template-columns:auto 1fr;gap:6px 12px}
+.mu-box dt{opacity:.7;font-weight:600}.mu-box dd{margin:0;font-weight:800;text-align:right;overflow-wrap:anywhere}
+.mu-note{margin:6px 0 12px;font-size:.82rem;opacity:.7}
+.mu-btns{display:flex;flex-wrap:wrap;gap:8px}.mu-btns .btn{flex:1 1 100%}
+.mu-btns button:disabled{opacity:.5}

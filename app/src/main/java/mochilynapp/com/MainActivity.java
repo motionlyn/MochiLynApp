@@ -154,18 +154,22 @@ public class MainActivity extends Activity {
                 if (apk != null) {
                     final String[] p = apk.split("\\|", 2);
                     new android.app.AlertDialog.Builder(this).setTitle("Aplikasi versi baru").setMessage("MochiLyn App build " + p[0] + " tersedia. Unduh sekarang?")
-                        .setPositiveButton("Unduh", (d, w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(p[1]))); } catch (Throwable e) { /* abaikan */ } })
+                        .setPositiveButton("Unduh", (d, w) -> unduhApk(p[1]))
                         .setNegativeButton("Nanti", null).show();
                 }
             });
         }).start();
     }
 
-    /** "build|url apk" kalau rilis GitHub terbaru lebih baru dari yang terpasang, selain itu null. */
-    private String cekApk() {
+    String versiTerpasang() {
+        try { String vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; return vn == null ? "" : vn; } catch (Throwable e) { return ""; }
+    }
+
+    private static long nomorBuild(String vn) { return vn != null && vn.matches("\\d+\\.\\d+\\.\\d+") ? Long.parseLong(vn.substring(vn.lastIndexOf('.') + 1)) : 0; }
+
+    /** Rilis terbaru di GitHub: {build, versi, url (apk), nama} atau null kalau gagal. */
+    org.json.JSONObject infoRilis() {
         try {
-            String vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-            long sekarang = vn != null && vn.matches("\\d+\\.\\d+\\.\\d+") ? Long.parseLong(vn.substring(vn.lastIndexOf('.') + 1)) : 0;
             HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/motionlyn/MochiLynApp/releases/latest").openConnection();
             c.setConnectTimeout(15000); c.setReadTimeout(20000); c.setRequestProperty("Accept", "application/vnd.github+json");
             if (c.getResponseCode() != 200) return null;
@@ -175,12 +179,60 @@ public class MainActivity extends Activity {
             String tag = j.optString("tag_name", "");
             if (!tag.matches("build-\\d{1,6}")) return null;
             int n = Integer.parseInt(tag.substring(6));
-            if (n <= sekarang) return null;
+            String url = "";
             org.json.JSONArray as = j.optJSONArray("assets");
-            String url = j.optString("html_url", "");
             for (int i = 0; as != null && i < as.length(); i++) { String u = as.getJSONObject(i).optString("browser_download_url", ""); if (u.endsWith(".apk")) { url = u; break; } }
-            return url.startsWith("https://github.com/") ? n + "|" + url : null;
+            if (!url.startsWith("https://github.com/")) return null;
+            return new org.json.JSONObject().put("build", n).put("versi", "1.0." + n).put("url", url).put("nama", j.optString("name", ""));
         } catch (Throwable e) { return null; }
+    }
+
+    /** "build|url apk" kalau rilis terbaru lebih baru dari yang terpasang, selain itu null. */
+    private String cekApk() {
+        org.json.JSONObject r = infoRilis();
+        if (r == null || r.optLong("build") <= nomorBuild(versiTerpasang())) return null;
+        return r.optLong("build") + "|" + r.optString("url");
+    }
+
+    private long unduhId = -1;
+    private android.content.BroadcastReceiver unduhRx;
+
+    /** Unduh APK rilis lewat DownloadManager (notifikasi sistem) lalu buka pemasang begitu selesai. */
+    void unduhApk(String url) {
+        try {
+            android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            String nama = url.substring(url.lastIndexOf('/') + 1);
+            android.app.DownloadManager.Request rq = new android.app.DownloadManager.Request(Uri.parse(url));
+            rq.setTitle("MochiLyn App " + nama).setDescription("Mengunduh pembaruan aplikasi")
+              .setMimeType("application/vnd.android.package-archive")
+              .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+              .setDestinationInExternalFilesDir(this, android.os.Environment.DIRECTORY_DOWNLOADS, nama);
+            unduhId = dm.enqueue(rq);
+            if (unduhRx == null) {
+                unduhRx = new android.content.BroadcastReceiver() {
+                    @Override public void onReceive(android.content.Context c, Intent i) {
+                        long id = i.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                        if (id != unduhId) return;
+                        try {
+                            android.app.DownloadManager d = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                            Uri u = d.getUriForDownloadedFile(id);
+                            if (u == null) { android.widget.Toast.makeText(MainActivity.this, "Unduhan gagal", android.widget.Toast.LENGTH_LONG).show(); return; }
+                            Intent in = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(in);
+                        } catch (Throwable e) { android.widget.Toast.makeText(MainActivity.this, "Buka notifikasi unduhan untuk memasang", android.widget.Toast.LENGTH_LONG).show(); }
+                    }
+                };
+                android.content.IntentFilter f = new android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+                if (Build.VERSION.SDK_INT >= 33) registerReceiver(unduhRx, f, RECEIVER_EXPORTED); else registerReceiver(unduhRx, f);
+            }
+            android.widget.Toast.makeText(this, "Mengunduh pembaruan… cek notifikasi", android.widget.Toast.LENGTH_LONG).show();
+        } catch (Throwable e) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Throwable x) { /* abaikan */ }
+        }
+    }
+
+    String infoJson() {
+        try { return new org.json.JSONObject().put("versi", versiTerpasang()).put("situs", ota.versiAktif()).toString(); } catch (Throwable e) { return "{}"; }
     }
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); }
@@ -247,5 +299,5 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); if (web != null) web.saveState(b); }
     @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
     @Override protected void onResume() { super.onResume(); if (web != null) { web.onResume(); ui.postDelayed(this::cekPembaruan, 2500); } }
-    @Override protected void onDestroy() { if (web != null) { web.destroy(); web = null; } super.onDestroy(); }
+    @Override protected void onDestroy() { try { if (unduhRx != null) unregisterReceiver(unduhRx); } catch (Throwable e) { /* abaikan */ } if (web != null) { web.destroy(); web = null; } super.onDestroy(); }
 }

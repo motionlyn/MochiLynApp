@@ -40,6 +40,26 @@ public class AppBridge {
     /** Cek pembaruan data situs + aplikasi sekarang (hasil berupa dialog / toast). */
     @JavascriptInterface public void checkUpdate(String t) { if (!bad(t)) act.runOnUiThread(() -> act.cekPembaruan(true)); }
 
+    /** {"versi":"1.0.6","situs":"situs #12"} */
+    @JavascriptInterface public String appInfo(String t) { return bad(t) ? "{}" : act.infoJson(); }
+
+    /** Cek rilis terbaru di GitHub; hasil ke window.__mochiUpd(json): {ok, versi, build, url, nama} atau {ok:false}. */
+    @JavascriptInterface public void checkApp(String t) {
+        if (bad(t)) return;
+        new Thread(() -> {
+            org.json.JSONObject r = act.infoRilis();
+            String js; try { js = (r == null ? new org.json.JSONObject().put("ok", false) : r.put("ok", true)).toString(); } catch (Throwable e) { js = "{\"ok\":false}"; }
+            final String out = js;
+            act.runOnUiThread(() -> web.evaluateJavascript("window.__mochiUpd&&window.__mochiUpd(" + out + ")", null));
+        }).start();
+    }
+
+    /** Unduh + pasang APK (hanya dari rilis GitHub MochiLynApp). */
+    @JavascriptInterface public void downloadApp(String t, final String url) {
+        if (bad(t) || url == null || !url.matches("^https://github\\.com/motionlyn/MochiLynApp/releases/download/[\\w.\\-]+/[\\w.\\-]+\\.apk$")) return;
+        act.runOnUiThread(() -> act.unduhApk(url));
+    }
+
     @JavascriptInterface public boolean chessReady(String t) { return !bad(t) && MochiEngine.ok; }
 
     /** Mulai berpikir di thread terpisah; hasil dikirim ke window.__mochiChess(id, "uci|skor|depth|node|jenis"). */
