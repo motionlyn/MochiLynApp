@@ -145,8 +145,36 @@ public class MainActivity extends Activity {
         else if (Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT <= 28 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_NOTIF);
 
-        if (b == null) web.loadUrl(HOME); else web.restoreState(b);
+        if (b == null) loadHome(); else { versiHalaman = ota.versiAktif(); web.restoreState(b); }
         ui.postDelayed(this::cekPembaruan, 4000);
+    }
+
+    private volatile String versiHalaman = "", versiDialog = "";
+    private volatile boolean dataJalan = false;
+
+    /** Muat halaman utama dan catat versi data situs yang sedang ditampilkan. */
+    void loadHome() { versiHalaman = ota.versiAktif(); if (web != null) web.loadUrl(HOME); }
+
+    /** Tombol "Update data situs": cek Supabase, unduh kalau ada versi baru; muat=true -> langsung muat ulang halaman bila ada data yang lebih baru dari yang tampil. */
+    void cekData(final boolean muat) {
+        if (dataJalan) return;
+        dataJalan = true;
+        new Thread(() -> {
+            final Ota.Hasil h; synchronized (ota) { h = ota.perbarui(); } ota.catatCek();
+            final String akt = ota.versiAktif(), dim = versiHalaman;
+            final boolean siap = !akt.equals(dim);
+            dataJalan = false;
+            runOnUiThread(() -> {
+                if (web == null) return;
+                if (muat && siap && h.galat.isEmpty()) {
+                    android.widget.Toast.makeText(this, "Memuat data " + akt + "…", android.widget.Toast.LENGTH_SHORT).show();
+                    loadHome(); return;
+                }
+                try {
+                    web.evaluateJavascript("window.__mochiData&&window.__mochiData(" + new org.json.JSONObject().put("aktif", akt).put("dimuat", dim).put("siap", siap).put("galat", h.galat).toString() + ")", null);
+                } catch (Throwable e) { /* abaikan */ }
+            });
+        }).start();
     }
 
     /** Samakan status bar, bilah navigasi, dan latar dengan warna tema situs. */
@@ -175,15 +203,17 @@ public class MainActivity extends Activity {
         if (!manual && System.currentTimeMillis() - ota.terakhirCek() < 20 * 60 * 1000L) return;
         cekJalan = true;
         new Thread(() -> {
-            final Ota.Hasil h = ota.perbarui();
+            final Ota.Hasil h; synchronized (ota) { h = ota.perbarui(); }
             ota.catatCek();
             final String apk = cekApk();
             runOnUiThread(() -> {
                 cekJalan = false;
                 if (isFinishing()) return;
-                if (h.baru) {
-                    new android.app.AlertDialog.Builder(this).setTitle("Pembaruan situs").setMessage("Data aplikasi terbaru dari website (" + h.versi + ") sudah diunduh. Muat ulang sekarang?")
-                        .setPositiveButton("Muat ulang", (d, w) -> { if (web != null) web.loadUrl(HOME); })
+                final String akt = ota.versiAktif();
+                if (h.galat.isEmpty() && !akt.equals(versiHalaman) && !akt.equals(versiDialog)) {   // data lebih baru dari yang sedang tampil (sekali per versi)
+                    versiDialog = akt;
+                    new android.app.AlertDialog.Builder(this).setTitle("Pembaruan situs").setMessage("Data situs terbaru (" + akt + ") sudah diunduh. Muat ulang sekarang?")
+                        .setPositiveButton("Muat ulang", (d, w) -> loadHome())
                         .setNegativeButton("Nanti", null).show();
                 } else if (manual && h.galat.isEmpty()) android.widget.Toast.makeText(this, "Data situs sudah terbaru (" + ota.versiAktif() + ")", android.widget.Toast.LENGTH_SHORT).show();
                 else if (manual) android.widget.Toast.makeText(this, "Cek pembaruan gagal: " + h.galat, android.widget.Toast.LENGTH_LONG).show();
@@ -389,7 +419,7 @@ public class MainActivity extends Activity {
     }
 
     String infoJson() {
-        try { return new org.json.JSONObject().put("versi", versiTerpasang()).put("situs", ota.versiAktif()).toString(); } catch (Throwable e) { return "{}"; }
+        try { return new org.json.JSONObject().put("versi", versiTerpasang()).put("situs", ota.versiAktif()).put("dimuat", versiHalaman).toString(); } catch (Throwable e) { return "{}"; }
     }
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); }

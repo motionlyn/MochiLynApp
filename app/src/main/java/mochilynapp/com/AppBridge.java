@@ -40,6 +40,9 @@ public class AppBridge {
     /** Cek pembaruan data situs + aplikasi sekarang (hasil berupa dialog / toast). */
     @JavascriptInterface public void checkUpdate(String t) { if (!bad(t)) act.runOnUiThread(() -> act.cekPembaruan(true)); }
 
+    /** Tombol "Update data situs": cek + unduh data situs terbaru dari Supabase. muat=true: langsung muat ulang kalau ada yang baru. Hasil: window.__mochiData({aktif,dimuat,siap,galat}). */
+    @JavascriptInterface public void checkData(String t, final boolean muat) { if (!bad(t)) act.runOnUiThread(() -> act.cekData(muat)); }
+
     /** {"versi":"1.0.6","situs":"situs #12"} */
     @JavascriptInterface public String appInfo(String t) { return bad(t) ? "{}" : act.infoJson(); }
 

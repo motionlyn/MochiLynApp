@@ -144,12 +144,16 @@
   function labelMenu() { return !rilis ? 'v' + (info.versi || '?') : !rilis.ok ? 'v' + (info.versi || '?') : adaBaru() ? 'v' + info.versi + ' → v' + rilis.versi : 'terbaru'; }
   function segarkanEntri() { document.querySelectorAll('[data-mochi-upd] small').forEach(function (s) { s.textContent = labelMenu(); }); document.querySelectorAll('[data-mochi-upd]').forEach(function (a) { a.classList.toggle('baru', adaBaru()); }); }
   function mb(b) { b = +b || 0; return b < 1048576 ? Math.round(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB'; }
+  var dat = null, datSedang = false;
+  function dataKini() { return dat || { aktif: info.situs || '', dimuat: info.dimuat || info.situs || '', siap: !!(info.dimuat && info.situs && info.dimuat !== info.situs), galat: '' }; }
   function isiModal() {
     var m = document.getElementById('mochiUpd'); if (!m) return;
     var terbaru = cekSedang ? 'memeriksa…' : !rilis ? '-' : !rilis.ok ? 'gagal memeriksa' + (rilis.m ? ' (' + rilis.m + ')' : ' (cek internet)') : 'v' + rilis.versi + (adaBaru() ? '  ·  tersedia' : '  ·  sudah terbaru');
     m.querySelector('.mu-now').textContent = 'v' + (info.versi || '?');
     m.querySelector('.mu-new').textContent = terbaru;
-    m.querySelector('.mu-site').textContent = info.situs || '-';
+    var dk = dataKini();
+    m.querySelector('.mu-site').textContent = datSedang ? 'memeriksa…' : dk.galat ? 'gagal memeriksa (' + dk.galat + ')' : dk.siap ? (dk.dimuat || '?') + ' → ' + dk.aktif + '  ·  siap dimuat' : (dk.aktif || '-') + '  ·  terbaru';
+    var dd = m.querySelector('[data-a=data]'); dd.disabled = datSedang; dd.textContent = datSedang ? 'Memeriksa data…' : dk.siap ? 'Muat data baru (' + dk.aktif + ')' : 'Update data situs';
     var sibuk = !!(prog && prog.s === 'unduh');
     var u = m.querySelector('[data-a=unduh]'); u.disabled = !adaBaru() || cekSedang || sibuk;
     u.textContent = sibuk ? 'Mengunduh… ' + (prog.p >= 0 ? prog.p + '%' : '') : prog && prog.s === 'gagal' ? 'Coba unduh lagi' : adaBaru() ? 'Unduh & pasang v' + rilis.versi : 'Unduh & pasang';
@@ -166,28 +170,31 @@
         : 'Unduhan gagal' + (prog.m ? ': ' + prog.m : '') + '.';
     }
   }
+  window.__mochiData = function (r) { datSedang = false; dat = r || null; isiModal(); };
   window.__mochiUpdProg = function (p) { prog = p || null; isiModal(); };
   window.__mochiUpd = function (r) { cekSedang = false; rilis = r || { ok: false }; segarkanEntri(); isiModal(); };
   function cek() { if (cekSedang) return; cekSedang = true; isiModal(); try { B.checkApp(T); } catch (e) { window.__mochiUpd({ ok: false }); } }
+  function cekDataTombol(muat) { if (datSedang) return; datSedang = true; isiModal(); try { B.checkData(T, muat); } catch (e) { window.__mochiData({ aktif: info.situs || '', dimuat: info.dimuat || '', siap: false, galat: 'tidak bisa memeriksa' }); } }
   function bukaModal() {
     var m = document.getElementById('mochiUpd'); if (m) m.remove();
     m = el('<div id="mochiUpd" class="mu-bg" role="dialog" aria-modal="true" aria-label="Update aplikasi"><div class="mu-box"><h3>Update aplikasi</h3>' +
       '<dl><dt>Versi saat ini</dt><dd class="mu-now"></dd><dt>Versi terbaru</dt><dd class="mu-new"></dd><dt>Data situs</dt><dd class="mu-site"></dd></dl>' +
       '<div class="mu-prog" hidden><i></i></div><p class="mu-ptxt" hidden></p>' +
       '<p class="mu-note">Pembaruan diunduh dan dipasang langsung di aplikasi; progres juga tampil di notifikasi. Data situs (tampilan &amp; fitur) diperbarui terpisah dari website.</p>' +
-      '<div class="mu-btns"><button type="button" class="btn" data-a="unduh" disabled>Unduh &amp; pasang</button>' +
-      '<button type="button" class="mini" data-a="cek">Cek lagi</button><button type="button" class="mini" data-a="situs">Muat ulang data situs</button><button type="button" class="mini" data-a="tutup">Tutup</button></div></div></div>');
+      '<div class="mu-btns"><button type="button" class="btn" data-a="data">Update data situs</button>' +
+      '<button type="button" class="btn" data-a="unduh" disabled>Unduh &amp; pasang</button>' +
+      '<button type="button" class="mini" data-a="cek">Cek lagi</button><button type="button" class="mini" data-a="tutup">Tutup</button></div></div></div>');
     document.body.appendChild(m);
     m.addEventListener('click', function (e) {
       if (e.target === m) return m.remove();
       var b = e.target.closest('button[data-a]'); if (!b) return;
       var a = b.dataset.a;
       if (a === 'tutup') m.remove();
-      else if (a === 'cek') cek();
-      else if (a === 'situs') { try { B.checkUpdate(T); } catch (x) { /* abaikan */ } }
+      else if (a === 'cek') { cek(); cekDataTombol(false); }
+      else if (a === 'data') cekDataTombol(true);
       else if (a === 'unduh' && adaBaru()) { prog = { s: 'unduh', p: 0, d: 0, t: 0 }; isiModal(); try { B.downloadApp(T, rilis.url); } catch (x) { prog = { s: 'gagal', p: 0, d: 0, t: 0, m: 'tidak bisa memulai' }; isiModal(); } }
     });
-    isiModal(); cek();
+    isiModal(); cek(); cekDataTombol(false);
   }
   var sisip = false;
   function pasangEntri() {
