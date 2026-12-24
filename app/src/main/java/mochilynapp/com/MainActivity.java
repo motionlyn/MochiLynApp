@@ -146,7 +146,7 @@ public class MainActivity extends Activity {
                 cekJalan = false;
                 if (isFinishing()) return;
                 if (h.baru) {
-                    new android.app.AlertDialog.Builder(this).setTitle("Pembaruan situs").setMessage("Data aplikasi terbaru (" + h.versi + ") sudah diunduh dari website. Muat ulang sekarang?")
+                    new android.app.AlertDialog.Builder(this).setTitle("Pembaruan situs").setMessage("Data aplikasi terbaru dari website (" + h.versi + ") sudah diunduh. Muat ulang sekarang?")
                         .setPositiveButton("Muat ulang", (d, w) -> { if (web != null) web.loadUrl(HOME); })
                         .setNegativeButton("Nanti", null).show();
                 } else if (manual && h.galat.isEmpty()) android.widget.Toast.makeText(this, "Data situs sudah terbaru (" + ota.versiAktif() + ")", android.widget.Toast.LENGTH_SHORT).show();
