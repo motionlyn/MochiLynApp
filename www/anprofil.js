@@ -32,7 +32,7 @@ document.addEventListener('click', e => {
 const anDriveId = u => (String(u).match(/\/d\/([\w-]+)/) || String(u).match(/[?&]id=([\w-]+)/) || [])[1] || '';
 function anBannerSrc(b) { // -> { src, fb }
   b = String(b || ''); if (!b) return null;
-  if (/^data:image\//.test(b) || /^https:\/\/lh3\.googleusercontent\.com\//.test(b)) return { src: b, fb: '' };
+  if (/^data:image\//.test(b) || /^https:\/\/lh3\.googleusercontent\.com\//.test(b) || /^https:\/\/([a-z0-9-]+\.)*zass\.in\//.test(b)) return { src: b, fb: '' };
   const id = anDriveId(b); return id ? { src: `https://lh3.googleusercontent.com/d/${id}`, fb: `https://drive.google.com/thumbnail?id=${id}&sz=w2000` } : null;
 }
 async function anBannerKompres(file) { // gambar -> JPEG rasio 3:1, maks 25 KB (turun kualitas lalu ukuran)
@@ -53,20 +53,36 @@ async function anBannerKompres(file) { // gambar -> JPEG rasio 3:1, maks 25 KB (
   }
   throw new Error('besar');
 }
+async function anBannerBlob(file) { // v319 (akun biasa): JPEG rasio 3:1 (maks 1200x400), diunggah ke CDN Zass
+  const url = URL.createObjectURL(file);
+  const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('gambar')); i.src = url; });
+  URL.revokeObjectURL(url);
+  const w = 1200, h = 400, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const sr = im.width / im.height, tr = w / h; let sw = im.width, sh = im.height, sx = 0, sy = 0;
+  if (sr > tr) { sw = im.height * tr; sx = (im.width - sw) / 2; } else { sh = im.width / tr; sy = (im.height - sh) / 2; }
+  const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(im, sx, sy, sw, sh, 0, 0, w, h);
+  for (const q of [0.88, 0.78, 0.66, 0.54]) { const b = await new Promise(ok => c.toBlob(ok, 'image/jpeg', q)); if (b && (b.size <= 600 * 1024 || q === 0.54)) return { blob: b, kb: b.size / 1024, w, h }; }
+  throw new Error('besar');
+}
 function anBannerEditor(uid, has) {
   let pending = '';
   const f = $('#anBF'), info = $('#anBI');
   f.onchange = async () => {
     pending = ''; if (!f.files[0]) { info.textContent = ''; return; }
     info.textContent = 'Mengompres…';
-    try { const r = await anBannerKompres(f.files[0]); pending = r.url; info.textContent = `Siap: ${r.kb.toFixed(1)} KB (${r.w}×${r.h}). Tekan Simpan.`; }
+    try { const r = isOwner() ? await anBannerKompres(f.files[0]) : await anBannerBlob(f.files[0]); pending = isOwner() ? r.url : r; info.textContent = `Siap: ${r.kb.toFixed(1)} KB (${r.w}×${r.h})${isOwner() ? '' : ', diunggah ke CDN Zass'}. Tekan Simpan.`; }
     catch (e) { info.textContent = 'Gambar tidak bisa dibaca atau terlalu rumit.'; }
   };
   const simpan = async v => { const x = await anCall('anime_banner_simpan', { p_banner: v }, true); if (x.error) return anToast(anErrTxt(x)); anToast(v ? 'Banner tersimpan' : 'Banner dihapus'); anProfil(null); };
-  $('#anBS').onclick = () => {
+  $('#anBS').onclick = async () => {
     const link = $('#anBL').value.trim();
     if (!pending && !link) return anToast('Pilih gambar atau isi link Drive');
     if (!pending && !anBannerSrc(link)) return anToast('Link harus dari Google Drive');
+    if (pending && typeof pending === 'object') {   // v319: akun biasa -> CDN Zass, database hanya menyimpan link
+      info.textContent = 'Mengunggah ke CDN Zass…'; $('#anBS').disabled = true;
+      try { const u = await esrUpload(pending.blob, 'banner.jpg'); $('#anBS').disabled = false; return simpan(u); }
+      catch (e) { $('#anBS').disabled = false; info.textContent = e.userMsg || 'Gagal mengunggah ke CDN Zass.'; return; }
+    }
     simpan(pending || link);
   };
   if ($('#anBD')) $('#anBD').onclick = () => simpan('');
@@ -83,7 +99,7 @@ async function anProfil(uid) {
   if (location.hash !== (own ? '#anime/u' : '#anime/u/' + uid)) return;
   if (r.error) { app.innerHTML = `<div class="ani"><a class="back" href="#anime">AnimeLynn</a><section class="notice"><p>${esc(anErrTxt(r))}</p></section></div>`; return; }
   const u = r.u, saya = r.saya, me = anLogged() ? myUid() : null, bn = anBannerSrc(r.banner);
-  const tabs = saya ? [['history', 'History'], ['reels', 'Reels'], ['pengikut', 'Pengikut'], ['mengikuti', 'Mengikuti'], ['teman', 'Teman'], ['cari', 'Cari']] : [['pengikut', 'Pengikut'], ['mengikuti', 'Mengikuti'], ['teman', 'Teman'], ['reels', 'Reels']];
+  const tabs = saya ? [['history', 'History'], ['reels', 'Reels'], ...(window.mochiDl ? [['unduhan', 'Unduhan']] : []), ['pengikut', 'Pengikut'], ['mengikuti', 'Mengikuti'], ['teman', 'Teman'], ['cari', 'Cari']] : [['pengikut', 'Pengikut'], ['mengikuti', 'Mengikuti'], ['teman', 'Teman'], ['reels', 'Reels']];
   if (!tabs.some(t => t[0] === anPTab)) anPTab = tabs[0][0];
   const pct = u.uid === 0 || !r.sisa ? 100 : Math.round((r.per - r.sisa) / r.per * 100);
   app.innerHTML = `<div class="ani"><a class="back" href="#anime">AnimeLynn</a>
@@ -98,7 +114,7 @@ async function anProfil(uid) {
       <label class="fld">Bio (maks 160 huruf)<textarea id="anBio" maxlength="160" rows="2">${esc(r.bio || '')}</textarea></label>
       <div class="row"><button type="button" class="btn" id="anBioS">Simpan bio</button></div></details>` : ''}
     ${saya ? `<details class="notice an-bn" id="anBnr"><summary>Banner / latar profil</summary>
-      <label class="fld">Upload gambar (dikompres otomatis maks 25 KB, disimpan di Supabase)<input type="file" id="anBF" accept="image/*"></label><small class="note" id="anBI"></small>
+      <label class="fld">${isOwner() ? 'Upload gambar (dikompres otomatis maks 25 KB, disimpan di Supabase)' : 'Upload gambar (diunggah ke CDN Zass, rasio 3:1)'}<input type="file" id="anBF" accept="image/*"></label><small class="note" id="anBI"></small>
       <label class="fld">Atau link Google Drive (tanpa kompres)<input id="anBL" placeholder="https://drive.google.com/file/d/…/view" maxlength="700" autocomplete="off"></label>
       <small class="note">File Drive harus dibagikan “Siapa saja yang memiliki link”. Gambar diambil dari Drive tiap profil dibuka, jadi bisa lebih lambat dari upload.</small>
       <div class="row"><button type="button" class="btn" id="anBS">Simpan</button>${bn ? '<button type="button" class="btn ghost" id="anBD">Hapus banner</button>' : ''}</div></details>` : ''}
@@ -116,6 +132,42 @@ async function anProfil(uid) {
   $('#anPT').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; anPTab = b.dataset.t; $('#anPT').querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t === b)); anPBody(u.uid, saya, me, uid); };
   anPBody(u.uid, saya, me, uid);
 }
+/* v319: History dikelompokkan per anime (satu kartu per anime, ketuk untuk melihat episode yang sudah ditonton) */
+function anRiwayatHtml(l) {
+  const g = new Map();
+  for (const e of l) { const k = e.anime_id != null ? 'a' + e.anime_id : 't' + String(e.anime_judul || '').toLowerCase(); if (!g.has(k)) g.set(k, []); g.get(k).push(e); }
+  const sub = e => `${anAgo(e.last_at)}${e.total_detik > 0 ? ' · ' + anMenit(e.total_detik) : ''}`;
+  const satu = e => `<a class="an-epr" href="#anime/e/${e.id}">${anPosterHtml(e.poster, e.anime_judul)}<span><b>${esc(e.anime_judul)}</b><small>${anEpL(e.season, e.nomor)} · ${sub(e)}</small></span></a>`;
+  return `<div class="an-eplist">${[...g.values()].map(a => {
+    if (a.length === 1) return satu(a[0]);
+    const tot = a.reduce((n, e) => n + (+e.total_detik || 0), 0), e0 = a[0];
+    return `<details class="an-hg"><summary class="an-epr">${anPosterHtml(e0.poster, e0.anime_judul)}<span><b>${esc(e0.anime_judul)}</b><small>${a.length} episode · terakhir ${anEpL(e0.season, e0.nomor)} · ${anAgo(e0.last_at)}${tot > 0 ? ' · ' + anMenit(tot) : ''}</small></span></summary>
+      <div class="an-hg-l">${a.map(e => `<a class="an-epm" href="#anime/e/${e.id}"><b>${anEpL(e.season, e.nomor)}</b><small>${sub(e)}</small></a>`).join('')}</div></details>`;
+  }).join('')}</div>`;
+}
+
+/* v319 (khusus aplikasi): tab Unduhan = episode yang sudah diunduh ke Download/MochiLynFile/AnimeLynn, bisa diputar tanpa internet */
+function anDlInfo(name) {
+  const m = /^\[[^\]]*\]-(.+)-((?:S\d+ )?Ep [^-]+?)-\((\d+)p\)\.[a-z0-9]+$/i.exec(name);
+  return m ? { anime: m[1], ep: m[2], q: m[3] + 'p' } : { anime: name.replace(/\.[a-z0-9]+$/i, ''), ep: '', q: '' };
+}
+async function anUnduhanBody(box) {
+  const D = window.mochiDl;
+  if (!D) { box.innerHTML = '<p class="note">Unduhan tersedia di aplikasi MochiLyn.</p>'; return; }
+  box.innerHTML = '<p class="note">Memuat…</p>';
+  let l = []; try { l = await D.list(); } catch (e) { l = []; }
+  if (!$('#anPB') || anPTab !== 'unduhan') return;
+  if (!l.length) { box.innerHTML = '<p class="note">Belum ada unduhan. Buka episode anime, tekan Download, lalu filenya muncul di sini (tersimpan di Download/MochiLynFile/AnimeLynn dan bisa ditonton tanpa internet).</p>'; return; }
+  const g = new Map(), by = {};
+  for (const x of l) { x.i = anDlInfo(x.name); by[x.id] = x; const k = x.i.anime.toLowerCase(); if (!g.has(k)) g.set(k, []); g.get(k).push(x); }
+  const baris = x => `<div class="an-dlf" data-id="${esc(x.id)}"><span><b>${esc(x.i.ep || x.name)}</b><small>${x.i.q ? x.i.q + ' · ' : ''}${anMB(x.size)}${x.t ? ' · ' + anAgo(new Date(x.t * 1000).toISOString()) : ''}</small></span><span class="an-dlf-b"><button type="button" class="mini" data-pl="1">▶ Putar</button><button type="button" class="mini danger" data-dx="1">Hapus</button></span></div>`;
+  box.innerHTML = `<p class="note">${l.length} file · tersimpan di perangkat ini (Download/MochiLynFile/AnimeLynn)</p>` + [...g.values()].map(a => `<details class="an-hg" open><summary class="an-hgs"><b>${esc(a[0].i.anime)}</b><small>${a.length} file</small></summary><div class="an-hg-l">${a.map(baris).join('')}</div></details>`).join('');
+  box.onclick = async e => {
+    const row = e.target.closest('.an-dlf'); if (!row) return; const x = by[row.dataset.id]; if (!x) return;
+    if (e.target.closest('[data-pl]')) D.putar(x);
+    else if (e.target.closest('[data-dx]')) { if (!(await konfirm('Hapus unduhan ini dari perangkat?'))) return; try { await D.hapus(x.id); } catch (er) { /* abaikan */ } anUnduhanBody(box); }
+  };
+}
 async function anPBody(tuid, saya, me, uidArg) {
   const box = $('#anPB'); if (!box) return;
   const wire = () => box.querySelectorAll('[data-f]').forEach(b => b.onclick = async () => {
@@ -125,11 +177,12 @@ async function anPBody(tuid, saya, me, uidArg) {
   const paintUsers = (list, kosong) => { list = anArr(list).filter(Boolean); box.insertAdjacentHTML('beforeend', list.length ? `<div class="an-ul">${list.map(u => anUserRow(u, me)).join('')}</div>` : `<p class="note">${kosong}</p>`); loadPps(list.map(u => ({ uid: u.uid, pv: u.pv }))); wire(); };
   box.innerHTML = '';
   if (anPTab === 'reels') { if (typeof rlProfilGrid === 'function') rlProfilGrid(box, tuid); return; }
+  if (anPTab === 'unduhan') { await anUnduhanBody(box); return; }
   if (anPTab === 'history') {
     box.innerHTML = '<p class="note">Memuat…</p>';
     const r = await anCall('anime_riwayat_list', {}, true); if (!$('#anPB') || anPTab !== 'history') return;
     const l = anArr(r.list);
-    box.innerHTML = r.error ? `<p class="note">${esc(anErrTxt(r))}</p>` : (l.length ? `<div class="an-eplist">${l.map(e => `<a class="an-epr" href="#anime/e/${e.id}">${anPosterHtml(e.poster, e.anime_judul)}<span><b>${esc(e.anime_judul)}</b><small>${anEpL(e.season, e.nomor)} · ${anAgo(e.last_at)}${e.total_detik > 0 ? ' · ' + anMenit(e.total_detik) : ''}</small></span></a>`).join('')}</div><button type="button" class="mini danger" id="anRH">Hapus riwayat</button>` : '<p class="note">Belum ada riwayat tontonan.</p>');
+    box.innerHTML = r.error ? `<p class="note">${esc(anErrTxt(r))}</p>` : (l.length ? `${anRiwayatHtml(l)}<button type="button" class="mini danger" id="anRH">Hapus riwayat</button>` : '<p class="note">Belum ada riwayat tontonan.</p>');
     if ($('#anRH')) $('#anRH').onclick = async () => { if (!(await konfirm('Hapus semua riwayat tontonan? (Level tidak berkurang)'))) return; const x = await anCall('anime_riwayat_hapus', {}, true); if (x.error) return anToast(anErrTxt(x)); anPBody(tuid, saya, me, uidArg); };
   } else if (anPTab === 'cari') {
     box.innerHTML = `<form class="an-search" id="anPF"><input id="anPI" type="search" placeholder="Cari username atau ID (#5)…" maxlength="20" autocomplete="off" value="${esc(anPQ)}"><button class="btn">Cari</button></form><div id="anPR"></div>`;

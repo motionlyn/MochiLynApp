@@ -355,6 +355,14 @@ async function anDlRun(L, nama, onP) {
   } finally { anDlCtl = null; }
 }
 
+/* v319 (aplikasi MochiLyn): unduh langsung oleh aplikasi (streaming ke Download/MochiLynFile/AnimeLynn, notifikasi persentase, tanpa memenuhi memori).
+   window.mochiDl disediakan aplikasi; di browser biasa tidak ada, jadi jalur lama (anDlRun) yang dipakai. */
+async function anDlNative(L, nama, onP) {
+  anDlCtl = { abort() { try { window.mochiDl.batal(); } catch (e) { /* abaikan */ } } };
+  try { return await window.mochiDl.unduh({ srcs: L.srcs || [], nama, sub: 'AnimeLynn', onP }); }
+  finally { anDlCtl = null; }
+}
+
 // Panel download di bawah pemutar: satu baris per resolusi yang punya link Drive
 function anDlPanel(box, A, E) {
   const rows = AN_RES.map(q => ({ q, L: anDlLink(E, q) })).filter(x => x.L);
@@ -377,7 +385,7 @@ function anDlPanel(box, A, E) {
     bar.style.width = '0%'; bar.classList.remove('ind'); txt.textContent = 'Menghubungi Drive…';
     window.addEventListener('beforeunload', anDlWarn);
     let t0 = 0;
-    const r = await anDlRun(L, nama, (g, tot) => {
+    const r = await (window.mochiDl && window.mochiDl.unduh ? anDlNative : anDlRun)(L, nama, (g, tot) => {
       const n = Date.now(); if (n - t0 < 250) return; t0 = n;
       if (tot) bar.style.width = (g / tot * 100).toFixed(1) + '%'; else bar.classList.add('ind');
       txt.textContent = anMB(g) + (tot ? ' / ' + anMB(tot) + ' · ' + Math.floor(g / tot * 100) + '%' : '');
@@ -385,8 +393,10 @@ function anDlPanel(box, A, E) {
     window.removeEventListener('beforeunload', anDlWarn);
     all.forEach(x => { x.disabled = false; }); b.hidden = false; stop.hidden = true; pw.hidden = true; msg.hidden = false;
     const direct = `https://drive.usercontent.google.com/download?id=${(L.buka.match(/\/d\/([\w-]+)/) || [])[1] || ''}&export=download&confirm=t`;
-    if (r.ok) { msg.textContent = r.langsung ? `Selesai. Tersimpan sebagai ${nama}` : `Selesai. Cek folder Download / notifikasi browser: ${nama}`; anToast('Download selesai'); }
+    if (r.ok && r.lokasi) { msg.textContent = `Selesai. Tersimpan di ${r.lokasi}. Tonton lewat Profil › Unduhan.`; anToast('Download selesai'); }
+    else if (r.ok) { msg.textContent = r.langsung ? `Selesai. Tersimpan sebagai ${nama}` : `Selesai. Cek folder Download / notifikasi browser: ${nama}`; anToast('Download selesai'); }
     else if (r.batal) msg.textContent = 'Download dibatalkan.';
+    else if (r.nativ) msg.textContent = 'Download gagal' + (r.msg ? ': ' + r.msg : '') + '. Coba lagi nanti.';
     else msg.innerHTML = `${r.besar ? 'File besar dan browser ini tidak bisa menyimpannya langsung ke disk.' : 'Drive menolak unduhan lewat website (kemungkinan kena batas unduhan atau file belum dibagikan “Siapa saja yang memiliki link”).'} Kamu masih bisa unduh langsung dari Drive, tetapi nama file mengikuti nama aslinya di Drive: <a class="mini" href="${esc(direct)}" target="_blank" rel="noopener">Unduh langsung (nama asli)</a>`;
   };
 }

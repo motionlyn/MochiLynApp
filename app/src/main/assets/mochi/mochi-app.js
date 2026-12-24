@@ -37,16 +37,16 @@
     }
   }
   // Konfirmasi sebelum unduh ("Yakin atau tidak jadi")
-  function tanya(nama, ya) {
+  function tanya(nama, ya, tidak) {
     var m0 = document.getElementById('mochiAsk'); if (m0) m0.remove();
     var m = el('<div id="mochiAsk" class="mu-bg" role="dialog" aria-modal="true" aria-label="Unduh file"><div class="mu-box"><h3>Unduh file ini?</h3><p class="mu-fn"></p>' +
       '<p class="mu-note">Disimpan di Download/MochiLynFile.</p><div class="mu-btns"><button type="button" class="btn" data-a="ya">Ya, unduh</button><button type="button" class="mini" data-a="batal">Batal</button></div></div></div>');
     m.querySelector('.mu-fn').textContent = nama;
     document.body.appendChild(m);
     m.addEventListener('click', function (e) {
-      if (e.target === m) return m.remove();
+      if (e.target === m) { m.remove(); if (tidak) tidak(); return; }
       var b = e.target.closest('button[data-a]'); if (!b) return;
-      m.remove(); if (b.dataset.a === 'ya') ya();
+      m.remove(); if (b.dataset.a === 'ya') ya(); else if (tidak) tidak();
     });
   }
   // blob:/data:/berkas situs: ambil isinya SEKARANG (sebelum situs sempat mencabut blob-nya), simpan setelah pengguna setuju
@@ -73,6 +73,41 @@
     if (a && tanganiUnduh(a)) { e.preventDefault(); e.stopPropagation(); }
   }, true);
 
+
+  // 2e) Unduhan anime: streaming native ke Download/MochiLynFile/AnimeLynn + daftar / putar / hapus (dipakai website: animelyn.js & anprofil.js)
+  (function () {
+    var pend = {}, cur = '';
+    window.__mochiDlProg = function (k, d, t) { var p = pend[k]; if (p && p.onP) { try { p.onP(d, t); } catch (e) { /* abaikan */ } } };
+    window.__mochiDlEnd = function (k, ok, msg) {
+      var p = pend[k]; if (!p) return; delete pend[k];
+      p.res(ok ? { ok: true, nativ: true, lokasi: msg } : /dibatalkan/.test(msg) ? { batal: true } : { gagal: true, nativ: true, msg: msg });
+    };
+    window.mochiDl = {
+      unduh: function (o) {
+        return new Promise(function (res) {
+          tanya(o.nama, function () {
+            var k = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+            cur = k; pend[k] = { res: res, onP: o.onP };
+            try { B.dlStart(T, k, JSON.stringify(o.srcs || []), o.nama, o.sub || 'AnimeLynn'); }
+            catch (e) { delete pend[k]; res({ gagal: true, nativ: true, msg: 'tidak bisa memulai' }); }
+          }, function () { res({ batal: true }); });
+        });
+      },
+      batal: function () { if (cur) { try { B.dlCancel(T, cur); } catch (e) { /* abaikan */ } } },
+      list: function () { return new Promise(function (ok) { try { ok(JSON.parse(B.dlList(T, 'AnimeLynn') || '[]')); } catch (e) { ok([]); } }); },
+      hapus: function (id) { try { return B.dlDelete(T, id, 'AnimeLynn'); } catch (e) { return false; } },
+      putar: function (x) {
+        var m = el('<div class="mu-bg mu-vid" role="dialog" aria-modal="true" aria-label="Putar video"><div class="mu-box mu-vbox"><h3 class="mu-fn"></h3><video controls autoplay playsinline></video><div class="mu-btns"><button type="button" class="mini" data-a="x">Tutup</button></div></div></div>');
+        m.querySelector('.mu-fn').textContent = x.name;
+        var v = m.querySelector('video');
+        v.src = location.origin + '/__dl/AnimeLynn/' + encodeURIComponent(x.id) + '/' + encodeURIComponent(x.name) + '?k=' + T;
+        m.addEventListener('click', function (e) {
+          if (e.target === m || e.target.closest('[data-a="x"]')) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (er) { /* abaikan */ } m.remove(); }
+        });
+        document.body.appendChild(m);
+      }
+    };
+  })();
 
   // 2c) Tekan-tahan: tanpa menu konteks / seret tautan (kolom isian tetap normal)
   document.addEventListener('contextmenu', function (e) { var t = e.target; if (!(t && t.closest && t.closest('input,textarea,[contenteditable=""],[contenteditable="true"]'))) e.preventDefault(); }, true);

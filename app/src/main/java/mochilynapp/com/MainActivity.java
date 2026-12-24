@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if (!HOST.equals(u.getHost())) return null;
+                if (u.getPath() != null && u.getPath().startsWith("/__dl/")) return bridge.lokal(r);   // video hasil unduhan (dengan Range)
                 WebResourceResponse res = loader.shouldInterceptRequest(u);
                 String p = u.getPath();
                 if (res != null && ("/".equals(p) || "/index.html".equals(p))) return suntikHtml(res);
@@ -104,6 +105,9 @@ public class MainActivity extends Activity {
         });
 
         web.setWebChromeClient(new WebChromeClient() {
+            // poster bawaan Android (ikon putar abu-abu besar) diganti kosong; website memasang poster sendiri
+            @Override public android.graphics.Bitmap getDefaultVideoPoster() { return android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888); }
+            @Override public View getVideoLoadingProgressView() { return new View(MainActivity.this); }
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (fileCb != null) fileCb.onReceiveValue(null);
                 fileCb = cb;
@@ -250,6 +254,58 @@ public class MainActivity extends Activity {
         org.json.JSONObject r = infoRilis();
         if (r == null || r.optLong("build") <= nomorBuild(versiTerpasang())) return null;
         return r.optLong("build") + "|" + r.optString("url");
+    }
+
+    /** Kabar akhir unduhan anime ke halaman. */
+    void kabarDlEnd(final String key, final boolean ok, final String msg) {
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.__mochiDlEnd&&window.__mochiDlEnd(" + org.json.JSONObject.quote(key) + "," + ok + "," + org.json.JSONObject.quote(msg == null ? "" : msg) + ")", null); });
+    }
+
+    /** Unduh video ke Download/MochiLynFile/<sub>/<name>: streaming, notifikasi persentase, mencoba alamat cadangan sebelum byte pertama. */
+    void dlNative(final String key, final java.util.List<String> urls, final String name, final String sub) {
+        new Thread(() -> {
+            final String id = bridge.openOut(name, "video/mp4", sub);
+            if (id.isEmpty()) { kabarDlEnd(key, false, "tidak bisa membuat berkas"); return; }
+            boolean ok = false, mulai = false; String msg = "semua alamat gagal";
+            try {
+                for (String u : urls) {
+                    if (bridge.dlBatal.containsKey(key)) { msg = "dibatalkan"; break; }
+                    HttpURLConnection c = null;
+                    try {
+                        c = (HttpURLConnection) new URL(u).openConnection();
+                        c.setConnectTimeout(20000); c.setReadTimeout(45000); c.setInstanceFollowRedirects(true);
+                        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) MochiLynApp");
+                        int kode = c.getResponseCode();
+                        String ct = String.valueOf(c.getContentType()).toLowerCase();
+                        if (kode / 100 != 2 || ct.contains("html") || ct.contains("json")) { msg = "HTTP " + kode; continue; }
+                        long total = c.getContentLengthLong(), done = 0, lastJs = 0;
+                        bridge.setTotal(id, total);
+                        Notif.Lacak lk = bridge.lacakOf(id);
+                        OutputStream os = bridge.streamOf(id);
+                        mulai = true;
+                        try (InputStream in = c.getInputStream()) {
+                            byte[] buf = new byte[131072]; int n;
+                            while ((n = in.read(buf)) > 0) {
+                                if (bridge.dlBatal.containsKey(key)) throw new java.io.IOException("dibatalkan");
+                                os.write(buf, 0, n); done += n;
+                                if (lk != null) lk.naik(done, total);
+                                long now = android.os.SystemClock.uptimeMillis();
+                                if (now - lastJs > 300) { lastJs = now; final long d = done, t = total;
+                                    runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.__mochiDlProg&&window.__mochiDlProg(" + org.json.JSONObject.quote(key) + "," + d + "," + t + ")", null); }); }
+                            }
+                        }
+                        if (total > 0 && done < total) throw new java.io.IOException("terpotong");
+                        ok = true; break;
+                    } catch (Throwable e) {
+                        msg = bridge.dlBatal.containsKey(key) ? "dibatalkan" : String.valueOf(e.getMessage());
+                        if (mulai) break;   // sudah menulis sebagian: jangan campur dengan alamat lain
+                    } finally { if (c != null) c.disconnect(); }
+                }
+            } catch (Throwable e) { msg = String.valueOf(e.getMessage()); }
+            String where = bridge.saveClose(bridge.token, id, ok);
+            bridge.dlBatal.remove(key);
+            kabarDlEnd(key, ok, ok ? where : msg);
+        }).start();
     }
 
     private volatile boolean unduhJalan = false;

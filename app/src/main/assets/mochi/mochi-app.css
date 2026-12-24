@@ -28,3 +28,5 @@ html.mochi-app [data-pwa] { display: none !important; }
 .mu-ptxt{margin:0 0 8px;font-size:.86rem;font-weight:700;overflow-wrap:anywhere}
 .mu-prog[hidden],.mu-ptxt[hidden]{display:none}
 .mu-fn{margin:0 0 8px;font-weight:800;overflow-wrap:anywhere}
+.mu-vbox video{width:100%;max-height:68vh;background:#000;border-radius:12px;margin:4px 0 8px}
+.mu-vid .mu-fn{font-size:.9rem}

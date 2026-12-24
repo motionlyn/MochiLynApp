@@ -591,6 +591,7 @@ function resetAva(uid) { // foto dihapus: kembali ke huruf awal
 }
 function paintMyAva() { const el = $('#chatPpAva'); if (!el) return; el.dataset.uid = myUid(); el.dataset.i = avaInit(myName()); el.innerHTML = avaInner(myUid(), myName()); }
 async function toBlobUrl(dataUrl) {
+  if (/^https:\/\//.test(dataUrl)) return dataUrl;   // v319: foto di CDN Zass = link biasa (tanpa CORS, cukup untuk <img>)
   try { return URL.createObjectURL(await (await fetch(dataUrl)).blob()); } catch (e) { return dataUrl; }
 }
 async function loadPps(list) {
@@ -1005,9 +1006,9 @@ function compressImg(file, size = 96, q = 0.72) {
 }
 const readDataUrl = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('baca')); r.readAsDataURL(f); });
 function openPp() {
-  const owner = isOwner(), uid = myUid(), adv = owner || myRank() >= 3, GMAX = 1.2 * 1024 * 1024;
+  const owner = isOwner(), uid = myUid(), adv = owner || myRank() >= 3, GMAX = (owner ? 1.2 : 3) * 1024 * 1024, DLIM = owner ? 1700000 : 4300000;
   const d = dlg('ppDlg', `<h2>Foto profil</h2><div class="pp-prev"><span class="ava big" data-uid="x" id="ppPrev">${avaInner(uid, myName())}</span></div>
-    <p class="hint">${adv ? 'Boleh GIF / foto gerak. Otomatis dikompres sampai maksimal 1,2 MB.' : 'Foto otomatis dikecilkan jadi 96×96 supaya ringan. (GIF / foto gerak untuk Admin ke atas.)'}</p>
+    <p class="hint">${owner ? 'Boleh GIF / foto gerak. Otomatis dikompres sampai maksimal 1,2 MB.' : adv ? 'Boleh GIF / foto gerak (maks 3 MB). Foto diunggah ke CDN Zass.' : 'Foto otomatis dikecilkan (512 px) lalu diunggah ke CDN Zass. (GIF / foto gerak untuk Admin ke atas.)'}</p>
     <label class="fld">Pilih foto<input type="file" id="ppFile" accept="image/*"></label><p class="err" id="ppErr" role="alert"></p>
     <div class="row"><button type="button" class="btn ghost" id="ppDel">Hapus foto</button><button type="button" class="btn ghost" id="ppX">Tutup</button><button type="button" class="btn" id="ppSave" disabled>Simpan</button></div>
     <div class="ring-ed"><b>Warna bulatan foto</b>
@@ -1031,8 +1032,8 @@ function openPp() {
         if (!/^image\/(jpeg|png|webp|gif)$/.test(f.type)) throw new Error('tipe');
         if (f.size > 2 * 1024 * 1024) throw new Error('besar');
         data = await readDataUrl(f);
-      } else data = await compressImg(f, adv ? 192 : 96, adv ? 0.82 : 0.72);
-      if (data.length > 1700000) throw new Error('besar');
+      } else data = await compressImg(f, owner ? (adv ? 192 : 96) : 512, owner ? (adv ? 0.82 : 0.72) : 0.86);
+      if (data.length > DLIM) throw new Error('besar');
       $('#ppPrev').innerHTML = `<img src="${data}" alt="">`; $('#ppSave').disabled = false;
     } catch (x) {
       data = null; $('#ppSave').disabled = true;
@@ -1044,13 +1045,19 @@ function openPp() {
   };
   const save = async v => {
     try {
+      if (!owner && v && /^data:/.test(v)) {   // v319: akun biasa -> unggah ke CDN Zass, database hanya menyimpan link-nya
+        err('Mengunggah ke CDN Zass…');
+        const bl = await (await fetch(v)).blob();
+        v = await esrUpload(bl, 'pp.' + (bl.type === 'image/gif' ? 'gif' : bl.type === 'image/webp' ? 'webp' : 'jpg'));
+        err('');
+      }
       const r = owner ? await rpc('chat_owner_set_pp', { p_data: v }) : await rpc('chat_set_pp', { p_token: chat.token, p_data: v });
       if (r.error) throw new Error(r.error);
       ppCache[uid] = { pv: r.pv, src: v ? await toBlobUrl(v) : '' };
       if (!owner && chat) chat.pv = r.pv;
       document.querySelectorAll(`.ava[data-uid="${uid}"]`).forEach(el => { el.innerHTML = avaInner(uid, myName()); });
       paintMyAva(); d.close();
-    } catch (x) { err(CHAT_ERR[String(x.message)] || 'Gagal menyimpan foto. Pastikan chat-v2-setup.sql sudah dijalankan.'); }
+    } catch (x) { err(x.userMsg || CHAT_ERR[String(x.message)] || 'Gagal menyimpan foto. Pastikan chat-v2-setup.sql dan cdn-profil-setup.sql sudah dijalankan.'); }
   };
   $('#ppSave').onclick = () => data && save(data);
   $('#ppDel').onclick = () => save('');

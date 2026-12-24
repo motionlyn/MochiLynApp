@@ -2154,3 +2154,20 @@ html[data-ui="simple"] .tv-img{border-width:1px}
 .hmb-sv.on .hmb-dot{background:#30a46c;animation:svp 2s infinite}
 .hmb-sv.off .hmb-dot{background:#e5484d}
 .hmb-sv small{margin-left:auto;opacity:.75;font-weight:600;padding-left:8px}
+
+/* v319: gambar loading Reels, History berkelompok, tab Unduhan */
+.rlroot .rl-load{background-size:cover;background-position:center}
+.rl-load small{text-shadow:0 1px 8px #000}
+.an-hg{display:block}
+.an-hg>summary{list-style:none;cursor:pointer}
+.an-hg>summary::-webkit-details-marker{display:none}
+.an-hg>summary.an-epr b::after,.an-hgs b::after{content:" ▸";opacity:.6}
+.an-hg[open]>summary.an-epr b::after,.an-hg[open]>.an-hgs b::after{content:" ▾"}
+.an-hg-l{display:grid;gap:2px;margin:6px 0 8px 14px;padding-left:12px;border-left:3px solid var(--muted)}
+.an-epm{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:7px 0;text-decoration:none}
+.an-epm small{color:var(--muted)}
+.an-hgs{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:8px 0;font-weight:800}
+.an-hgs small{color:var(--muted);font-weight:600}
+.an-dlf{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px dashed var(--muted)}
+.an-dlf small{display:block;color:var(--muted)}
+.an-dlf-b{display:flex;gap:6px;flex-shrink:0}

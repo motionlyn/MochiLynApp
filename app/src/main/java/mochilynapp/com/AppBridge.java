@@ -26,7 +26,7 @@ public class AppBridge {
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
     private final Map<String, Out> outs = new HashMap<>();
 
-    private static class Out { Uri uri; ParcelFileDescriptor pfd; java.io.FileOutputStream os; File file; String name; String mime; Notif.Lacak lk; long done, total; }
+    private static class Out { Uri uri; ParcelFileDescriptor pfd; java.io.FileOutputStream os; File file; String name; String mime; String sub = ""; Notif.Lacak lk; long done, total; }
 
     AppBridge(MainActivity a, WebView w) { act = a; web = w; }
 
@@ -91,19 +91,28 @@ public class AppBridge {
     /** Buka berkas keluaran di Download/MochiLynFile (+ notifikasi progres). Hasil: id sesi unduhan, atau "" kalau gagal. */
     @JavascriptInterface public String saveOpen(String t, String name, String mime) {
         if (bad(t)) return "";
+        return openOut(name, mime, "");
+    }
+
+    static boolean okSub(String sub) { return sub != null && sub.matches("[A-Za-z0-9_-]{1,40}"); }
+    private static String rel(String sub) { return Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER + (sub.isEmpty() ? "" : "/" + sub); }
+    private static File dirLama(String sub) { File d = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), FOLDER); return sub.isEmpty() ? d : new File(d, sub); }
+
+    /** Buka berkas keluaran di Download/MochiLynFile[/sub]; mengembalikan id keluaran ("" kalau gagal). */
+    String openOut(String name, String mime, String sub) {
         try {
-            Out o = new Out(); o.name = bersih(name); o.mime = (mime == null || mime.isEmpty()) ? guessMime(o.name) : mime;
+            Out o = new Out(); o.sub = sub == null ? "" : sub; o.name = bersih(name); o.mime = (mime == null || mime.isEmpty()) ? guessMime(o.name) : mime;
             ContentResolver cr = act.getContentResolver();
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.MediaColumns.DISPLAY_NAME, o.name);
                 v.put(MediaStore.MediaColumns.MIME_TYPE, o.mime);
-                v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER);
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, rel(o.sub));
                 o.uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                 if (o.uri == null) return "";
                 o.pfd = cr.openFileDescriptor(o.uri, "w");
             } else {
-                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), FOLDER);
+                File dir = dirLama(o.sub);
                 if (!dir.exists() && !dir.mkdirs()) return "";
                 o.file = new File(dir, o.name);
                 o.pfd = ParcelFileDescriptor.open(o.file, ParcelFileDescriptor.MODE_READ_WRITE | ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_TRUNCATE);
@@ -154,9 +163,112 @@ public class AppBridge {
                 return "";
             }
             if (o.file != null) android.media.MediaScannerConnection.scanFile(act, new String[]{o.file.getAbsolutePath()}, new String[]{o.mime}, null);
-            if (o.lk != null) o.lk.selesai("Selesai  ·  Download/" + FOLDER, bukaIntent(o));
+            if (o.lk != null) o.lk.selesai("Selesai  ·  Download/" + FOLDER + (o.sub.isEmpty() ? "" : "/" + o.sub), bukaIntent(o));
         } catch (Throwable e) { /* abaikan */ }
-        return "Download/" + FOLDER + "/" + o.name;
+        return "Download/" + FOLDER + (o.sub.isEmpty() ? "" : "/" + o.sub) + "/" + o.name;
+    }
+
+    // ---------- Unduhan anime (streaming native) + daftar / putar / hapus ----------
+    final Map<String, Boolean> dlBatal = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Mulai unduh: urlsJson = daftar alamat cadangan (dicoba berurutan sebelum byte pertama). Kabar balik: window.__mochiDlProg / __mochiDlEnd. */
+    @JavascriptInterface public void dlStart(String t, String key, String urlsJson, String name, String sub) {
+        if (bad(t) || key == null || !key.matches("[A-Za-z0-9_-]{1,60}") || !okSub(sub)) return;
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(urlsJson);
+            java.util.ArrayList<String> urls = new java.util.ArrayList<>();
+            for (int i = 0; i < a.length() && i < 6; i++) { String u = a.optString(i, ""); if (u.matches("^https?://\\S{6,2000}$")) urls.add(u); }
+            if (urls.isEmpty()) { act.kabarDlEnd(key, false, "tidak ada alamat unduhan"); return; }
+            dlBatal.remove(key);
+            act.dlNative(key, urls, name, sub);
+        } catch (Throwable e) { act.kabarDlEnd(key, false, "alamat tidak valid"); }
+    }
+
+    @JavascriptInterface public void dlCancel(String t, String key) { if (!bad(t) && key != null) dlBatal.put(key, true); }
+
+    /** Daftar berkas di Download/MochiLynFile/<sub>: [{id,name,size,t}] terbaru dulu. */
+    @JavascriptInterface public String dlList(String t, String sub) {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        if (bad(t) || !okSub(sub)) return "[]";
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                try (android.database.Cursor c = act.getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_ADDED},
+                        MediaStore.MediaColumns.RELATIVE_PATH + "=?", new String[]{rel(sub) + "/"}, MediaStore.MediaColumns.DATE_ADDED + " DESC")) {
+                    while (c != null && c.moveToNext())
+                        arr.put(new org.json.JSONObject().put("id", "m" + c.getLong(0)).put("name", c.getString(1)).put("size", c.getLong(2)).put("t", c.getLong(3)));
+                }
+            } else {
+                File[] fs = dirLama(sub).listFiles();
+                if (fs != null) {
+                    java.util.Arrays.sort(fs, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+                    for (File f : fs) if (f.isFile()) arr.put(new org.json.JSONObject().put("id", "f" + f.getName()).put("name", f.getName()).put("size", f.length()).put("t", f.lastModified() / 1000));
+                }
+            }
+        } catch (Throwable e) { /* kembalikan yang sudah terkumpul */ }
+        return arr.toString();
+    }
+
+    @JavascriptInterface public boolean dlDelete(String t, String id, String sub) {
+        if (bad(t) || !okSub(sub) || id == null || id.length() < 2) return false;
+        try {
+            if (id.charAt(0) == 'm' && Build.VERSION.SDK_INT >= 29)
+                return act.getContentResolver().delete(android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, Long.parseLong(id.substring(1))),
+                    MediaStore.MediaColumns.RELATIVE_PATH + "=?", new String[]{rel(sub) + "/"}) > 0;
+            if (id.charAt(0) == 'f') { String n = id.substring(1); if (n.contains("/") || n.contains("..")) return false; return new File(dirLama(sub), n).delete(); }
+        } catch (Throwable e) { /* abaikan */ }
+        return false;
+    }
+
+    /** Layani /__dl/<sub>/<id>/<nama>?k=token ke pemutar video (mendukung Range supaya bisa digeser). */
+    android.webkit.WebResourceResponse lokal(android.webkit.WebResourceRequest r) {
+        try {
+            Uri u = r.getUrl();
+            java.util.List<String> sg = u.getPathSegments();   // [__dl, sub, id, nama]
+            if (bad(u.getQueryParameter("k")) || sg.size() < 3 || !okSub(sg.get(1))) return galat(403);
+            String sub = sg.get(1), id = sg.get(2);
+            ParcelFileDescriptor pfd; String mime = "video/mp4";
+            if (id.charAt(0) == 'm' && Build.VERSION.SDK_INT >= 29) {
+                Uri cu = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, Long.parseLong(id.substring(1)));
+                pfd = act.getContentResolver().openFileDescriptor(cu, "r");
+                String m = act.getContentResolver().getType(cu); if (m != null && m.startsWith("video/")) mime = m;
+            } else if (id.charAt(0) == 'f') {
+                String n = id.substring(1); if (n.contains("/") || n.contains("..")) return galat(403);
+                File f = new File(dirLama(sub), n); mime = guessMime(n);
+                pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+            } else return galat(404);
+            if (pfd == null) return galat(404);
+            final long len = pfd.getStatSize();
+            long start = 0, end = len - 1; boolean part = false;
+            String rg = r.getRequestHeaders().get("Range");
+            if (rg != null) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("bytes=(\\d*)-(\\d*)").matcher(rg);
+                if (m.find()) {
+                    if (!m.group(1).isEmpty()) { start = Long.parseLong(m.group(1)); if (!m.group(2).isEmpty()) end = Math.min(end, Long.parseLong(m.group(2))); }
+                    else if (!m.group(2).isEmpty()) { start = Math.max(0, len - Long.parseLong(m.group(2))); }
+                    if (start > end || start >= len) { pfd.close(); return galat(416); }
+                    part = true;
+                }
+            }
+            final java.io.FileInputStream fis = new java.io.FileInputStream(pfd.getFileDescriptor());
+            fis.getChannel().position(start);
+            final long sisa = end - start + 1; final ParcelFileDescriptor pf = pfd;
+            java.io.InputStream in = new java.io.InputStream() {
+                long left = sisa;
+                @Override public int read() throws java.io.IOException { byte[] b = new byte[1]; return read(b, 0, 1) < 0 ? -1 : (b[0] & 0xff); }
+                @Override public int read(byte[] b, int o, int l) throws java.io.IOException { if (left <= 0) return -1; int n = fis.read(b, o, (int) Math.min(l, left)); if (n > 0) left -= n; return n; }
+                @Override public int available() { return (int) Math.min(left, 1 << 20); }
+                @Override public void close() { try { fis.close(); pf.close(); } catch (Throwable e) { /* abaikan */ } }
+            };
+            Map<String, String> h = new HashMap<>();
+            h.put("Accept-Ranges", "bytes"); h.put("Content-Length", String.valueOf(sisa)); h.put("Cache-Control", "no-store");
+            if (part) h.put("Content-Range", "bytes " + start + "-" + end + "/" + len);
+            return new android.webkit.WebResourceResponse(mime, null, part ? 206 : 200, part ? "Partial Content" : "OK", h, in);
+        } catch (Throwable e) { return galat(404); }
+    }
+
+    private static android.webkit.WebResourceResponse galat(int kode) {
+        return new android.webkit.WebResourceResponse("text/plain", "utf-8", kode, "Error", new HashMap<String, String>(), new java.io.ByteArrayInputStream(new byte[0]));
     }
 
     /** Ketuk notifikasi selesai = buka berkasnya. */

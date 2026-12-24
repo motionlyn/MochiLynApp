@@ -46,9 +46,28 @@ function rlStop() {
 }
 window.addEventListener('hashchange', () => { if (!/^#anime\/reels(\/|$)/.test(location.hash)) rlStop(); });
 
+/* ---------- Gambar loading / sampul video (v319) ----------
+   Owner memasang gambar lewat Panel Owner Reels (diunggah ke CDN Zass, link disimpan di tabel site_setting kunci "reels_poster").
+   Tanpa gambar, dipakai gambar transparan 1 px supaya WebView/browser tidak menampilkan ikon putar bawaan yang besar dan jelek. */
+const RL_POSTER_OK = /^https:\/\/([a-z0-9-]+\.)*zass\.in\/[A-Za-z0-9._~%/?=&-]+$/;
+const RL_POSTER_KOSONG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+let rlPosterUrl = (() => { try { const v = localStorage.getItem('rl_poster'); return v && RL_POSTER_OK.test(v) ? v : ''; } catch (e) { return ''; } })();
+const rlPosterSrc = () => rlPosterUrl || RL_POSTER_KOSONG;
+function rlPosterTerap() {
+  document.querySelectorAll('.rlroot video.rl-v').forEach(v => { if (v.getAttribute('poster') !== rlPosterSrc()) v.setAttribute('poster', rlPosterSrc()); });
+  const ld = document.getElementById('rlLoad'); if (ld) ld.style.backgroundImage = rlPosterUrl ? `url("${rlPosterUrl}")` : '';
+}
+async function rlPosterMuat() {
+  try {
+    const r = await api('/rest/v1/site_setting?k=eq.reels_poster&select=v');
+    const v = r && r[0] && RL_POSTER_OK.test(r[0].v || '') ? r[0].v : '';
+    if (v !== rlPosterUrl) { rlPosterUrl = v; try { v ? localStorage.setItem('rl_poster', v) : localStorage.removeItem('rl_poster'); } catch (e) { /* abaikan */ } rlPosterTerap(); }
+  } catch (e) { /* tabel belum ada: tanpa gambar */ }
+}
+
 /* ---------- Halaman ---------- */
 async function rlView(h) {
-  rlStop();
+  rlStop(); rlPosterMuat();
   const m = h.match(/^#anime\/reels(?:\/(\d+))?$/), startId = m && m[1] ? +m[1] : 0;
   document.title = 'Reels – AnimeLynn'; document.body.classList.add('an-reels');
   const mode = rlLs('rl_mode', 'untukmu') === 'ikut' && anLogged() && !startId ? 'ikut' : 'untukmu';
@@ -146,6 +165,7 @@ function rlSeenMark(x) {
 function rlLoadShow() {
   const S = rl; if (!S) return; S.ready = false;
   if (!document.getElementById('rlLoad')) S.root.insertAdjacentHTML('beforeend', '<div class="rl-load" id="rlLoad" role="status"><div class="rl-ldr"><i></i><i></i><i></i></div><small>Memuat reels…</small></div>');
+  rlPosterTerap();
   clearTimeout(S._lt); S._lt = setTimeout(() => { if (rl === S) rlReady(); }, 8000);
 }
 function rlReady() {
@@ -246,7 +266,7 @@ function rlEmpty() {
 function rlItemHtml(x, i) {
   const u = x.u || { uid: -1, username: '?' }, nama = anUName(u), mine = x.mine || isOwner();
   return `<section class="rl-it" data-i="${i}" data-id="${x.id}" data-uid="${u.uid}">
-    <video class="rl-v" playsinline loop preload="none" disablepictureinpicture></video>
+    <video class="rl-v" playsinline loop preload="none" disablepictureinpicture poster="${rlPosterSrc()}"></video>
     <div class="rl-pp">${rlSvg(RL_D.play, 'fill="currentColor"')}</div><div class="rl-spin"></div>
     <div class="rl-rail">
       <div class="rl-av"><a href="#anime/u/${u.uid}" aria-label="Profil ${esc(nama)}">${avaHtml(u.uid, nama)}</a>${x.mine || u.saya_ikuti || u.uid < 0 ? '' : `<button type="button" class="rl-fol" data-a="fol" aria-label="Ikuti">${rlSvg(RL_D.plus)}</button>`}</div>
@@ -486,7 +506,28 @@ async function rlCfgOpen() {
     <div class="row"><button type="button" class="btn ghost" id="rlcG">Buat kunci acak</button><button type="button" class="btn ghost" id="rlcC" hidden>Salin isi .env</button></div>
     <p class="note" id="rlcSt"></p><p class="err" id="rlcEr" role="alert"></p>
     <div class="row"><button type="button" class="btn ghost" id="rlcT">Tes server</button><button type="button" class="btn" id="rlcS">Simpan</button></div>
-    <p class="hint">Server sendiri = folder reels-storage di panel Pterodactyl (lihat README). Alamatnya harus https supaya video bisa diputar di website. Kunci tidak pernah ditampilkan lagi setelah disimpan.</p>`;
+    <p class="hint">Server sendiri = folder reels-storage di panel Pterodactyl (lihat README). Alamatnya harus https supaya video bisa diputar di website. Kunci tidak pernah ditampilkan lagi setelah disimpan.</p>
+    <hr><label class="fld">Gambar loading Reels (diunggah ke CDN Zass)<input id="rlcPF" type="file" accept="image/jpeg,image/png,image/webp"></label>
+    <div class="row"><img id="rlcPI" alt="" style="max-width:110px;max-height:150px;border-radius:12px;object-fit:cover" ${rlPosterUrl ? `src="${esc(rlPosterUrl)}"` : 'hidden'}>
+      <button type="button" class="btn" id="rlcPS">Pasang gambar</button><button type="button" class="btn ghost" id="rlcPH"${rlPosterUrl ? '' : ' hidden'}>Hapus gambar</button></div>
+    <p class="note" id="rlcPM"></p>
+    <p class="hint">Tampil sebagai latar layar "Memuat reels…" dan sampul video sebelum diputar. Butuh cdn-profil-setup.sql di Supabase.</p>`;
+  { const pm = $('#rlcPM'), pf = $('#rlcPF');
+    const simpanP = async v => {   // v = link CDN Zass atau '' (hapus)
+      if (v) await api('/rest/v1/site_setting?on_conflict=k', { method: 'POST', body: { k: 'reels_poster', v, updated_at: new Date().toISOString() }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } });
+      else await api('/rest/v1/site_setting?k=eq.reels_poster', { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      rlPosterUrl = v; try { v ? localStorage.setItem('rl_poster', v) : localStorage.removeItem('rl_poster'); } catch (e) { /* abaikan */ } rlPosterTerap();
+    };
+    pf.onchange = () => { const f = pf.files[0], im = $('#rlcPI'); if (f) { im.src = URL.createObjectURL(f); im.hidden = false; pm.textContent = ''; } };
+    $('#rlcPS').onclick = async () => {
+      const f = pf.files[0]; if (!f) { pm.textContent = 'Pilih gambar dulu.'; return; }
+      pm.textContent = 'Mengunggah ke CDN Zass…'; $('#rlcPS').disabled = true;
+      try { const u = await esrUpload(f, f.name || 'reels.jpg'); await simpanP(u); pm.textContent = 'Gambar loading terpasang ✓'; $('#rlcPH').hidden = false; }
+      catch (e) { pm.textContent = e.userMsg || 'Gagal: ' + (e.message || e) + ' (sudah menjalankan cdn-profil-setup.sql?)'; }
+      $('#rlcPS').disabled = false;
+    };
+    $('#rlcPH').onclick = async () => { try { await simpanP(''); $('#rlcPI').hidden = true; $('#rlcPH').hidden = true; pm.textContent = 'Gambar dihapus.'; } catch (e) { pm.textContent = 'Gagal menghapus.'; } };
+  }
   const st = $('#rlcSt'), er = $('#rlcEr');
   // Kunci server dibuat sendiri (bukan dari pihak lain): buat acak di sini, simpan di sini, tempel yang sama di .env server
   $('#rlcG').onclick = () => {
