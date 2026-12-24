@@ -173,24 +173,50 @@ public class MainActivity extends Activity {
 
     private static long nomorBuild(String vn) { return vn != null && vn.matches("\\d+\\.\\d+\\.\\d+") ? Long.parseLong(vn.substring(vn.lastIndexOf('.') + 1)) : 0; }
 
-    /** Rilis terbaru di GitHub: {build, versi, url (apk), nama} atau null kalau gagal. */
+    volatile String galatRilis = "";
+
+    private static String ringkas(Throwable e) { String m = e.getMessage(); return e.getClass().getSimpleName() + (m == null ? "" : ": " + (m.length() > 80 ? m.substring(0, 80) : m)); }
+
+    private static org.json.JSONObject rilisDari(int n, String url, String nama) throws org.json.JSONException {
+        return new org.json.JSONObject().put("build", n).put("versi", "1.0." + n).put("url", url).put("nama", nama);
+    }
+
+    /** Rilis terbaru: {build, versi, url (apk), nama} atau null kalau gagal (alasan di galatRilis). Jalur 1: API GitHub; jalur 2 (cadangan): halaman /releases/latest (tanpa batas API). */
     org.json.JSONObject infoRilis() {
+        StringBuilder err = new StringBuilder();
         try {
             HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/motionlyn/MochiLynApp/releases/latest").openConnection();
-            c.setConnectTimeout(15000); c.setReadTimeout(20000); c.setRequestProperty("Accept", "application/vnd.github+json");
-            if (c.getResponseCode() != 200) return null;
+            c.setConnectTimeout(15000); c.setReadTimeout(20000);
+            c.setRequestProperty("Accept", "application/vnd.github+json"); c.setRequestProperty("User-Agent", "MochiLynApp");
+            int kode = c.getResponseCode();
+            if (kode != 200) throw new RuntimeException("HTTP " + kode);
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
             try (InputStream in = c.getInputStream()) { byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) > 0) bo.write(buf, 0, n); }
             org.json.JSONObject j = new org.json.JSONObject(bo.toString("UTF-8"));
             String tag = j.optString("tag_name", "");
-            if (!tag.matches("build-\\d{1,6}")) return null;
+            if (!tag.matches("build-\\d{1,6}")) throw new RuntimeException("tag " + tag);
             int n = Integer.parseInt(tag.substring(6));
             String url = "";
             org.json.JSONArray as = j.optJSONArray("assets");
             for (int i = 0; as != null && i < as.length(); i++) { String u = as.getJSONObject(i).optString("browser_download_url", ""); if (u.endsWith(".apk")) { url = u; break; } }
-            if (!url.startsWith("https://github.com/")) return null;
-            return new org.json.JSONObject().put("build", n).put("versi", "1.0." + n).put("url", url).put("nama", j.optString("name", ""));
-        } catch (Throwable e) { return null; }
+            if (!url.startsWith("https://github.com/")) throw new RuntimeException("APK tidak ada di rilis");
+            galatRilis = "";
+            return rilisDari(n, url, j.optString("name", ""));
+        } catch (Throwable e) { err.append("API: ").append(ringkas(e)); }
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL("https://github.com/motionlyn/MochiLynApp/releases/latest").openConnection();
+            c.setInstanceFollowRedirects(false); c.setConnectTimeout(15000); c.setReadTimeout(20000); c.setRequestProperty("User-Agent", "MochiLynApp");
+            int kode = c.getResponseCode();
+            String loc = c.getHeaderField("Location");
+            if (kode / 100 != 3 || loc == null) throw new RuntimeException("HTTP " + kode);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("/releases/tag/(build-(\\d{1,6}))$").matcher(loc);
+            if (!m.find()) throw new RuntimeException("tautan " + loc);
+            int n = Integer.parseInt(m.group(2));
+            galatRilis = "";
+            return rilisDari(n, "https://github.com/motionlyn/MochiLynApp/releases/download/" + m.group(1) + "/MochiLyn-App-1.0." + n + ".apk", "build " + n);
+        } catch (Throwable e) { err.append("  |  Web: ").append(ringkas(e)); }
+        galatRilis = err.toString();
+        return null;
     }
 
     /** "build|url apk" kalau rilis terbaru lebih baru dari yang terpasang, selain itu null. */

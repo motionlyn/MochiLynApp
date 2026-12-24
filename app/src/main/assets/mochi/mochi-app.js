@@ -51,7 +51,7 @@
   function mb(b) { b = +b || 0; return b < 1048576 ? Math.round(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB'; }
   function isiModal() {
     var m = document.getElementById('mochiUpd'); if (!m) return;
-    var terbaru = cekSedang ? 'memeriksa…' : !rilis ? '-' : !rilis.ok ? 'gagal memeriksa (cek internet)' : 'v' + rilis.versi + (adaBaru() ? '  ·  tersedia' : '  ·  sudah terbaru');
+    var terbaru = cekSedang ? 'memeriksa…' : !rilis ? '-' : !rilis.ok ? 'gagal memeriksa' + (rilis.m ? ' (' + rilis.m + ')' : ' (cek internet)') : 'v' + rilis.versi + (adaBaru() ? '  ·  tersedia' : '  ·  sudah terbaru');
     m.querySelector('.mu-now').textContent = 'v' + (info.versi || '?');
     m.querySelector('.mu-new').textContent = terbaru;
     m.querySelector('.mu-site').textContent = info.situs || '-';

@@ -48,7 +48,7 @@ public class AppBridge {
         if (bad(t)) return;
         new Thread(() -> {
             org.json.JSONObject r = act.infoRilis();
-            String js; try { js = (r == null ? new org.json.JSONObject().put("ok", false) : r.put("ok", true)).toString(); } catch (Throwable e) { js = "{\"ok\":false}"; }
+            String js; try { js = (r == null ? new org.json.JSONObject().put("ok", false).put("m", act.galatRilis) : r.put("ok", true)).toString(); } catch (Throwable e) { js = "{\"ok\":false}"; }
             final String out = js;
             act.runOnUiThread(() -> web.evaluateJavascript("window.__mochiUpd&&window.__mochiUpd(" + out + ")", null));
         }).start();
