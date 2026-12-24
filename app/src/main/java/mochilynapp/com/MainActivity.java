@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE = 71, REQ_PERM = 72, REQ_NOTIF = 73;
 
     private WebView web;
+    private FrameLayout root;
     private AppBridge bridge;
     private WebViewAssetLoader loader;
     private ValueCallback<Uri[]> fileCb;
@@ -50,7 +51,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setBackgroundColor(0xFF3A0F2E);
         web = new WebView(this);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -78,6 +79,8 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
         if (Build.VERSION.SDK_INT >= 26) web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         web.setBackgroundColor(0xFF3A0F2E);
+        // warna bilah terakhir (mengikuti tema situs) supaya tidak berkedip ungu saat aplikasi dibuka
+        try { int c = getSharedPreferences("mochi", MODE_PRIVATE).getInt("bar", 0); if (c != 0) setBars(c, false); } catch (Throwable e) { /* abaikan */ }
         web.addJavascriptInterface(bridge, "MochiApp");
 
         web.setWebViewClient(new WebViewClient() {
@@ -125,7 +128,11 @@ public class MainActivity extends Activity {
                 web.evaluateJavascript("window.__mochiBlob&&window.__mochiBlob(" + org.json.JSONObject.quote(url) + "," + org.json.JSONObject.quote(name) + "," + org.json.JSONObject.quote(mime == null ? "" : mime) + ")", null);
             } else if (url.startsWith("data:")) {
                 web.evaluateJavascript("window.__mochiBlob&&window.__mochiBlob(" + org.json.JSONObject.quote(url) + "," + org.json.JSONObject.quote(name) + "," + org.json.JSONObject.quote(mime == null ? "" : mime) + ")", null);
-            } else fetchToFolder(url, name, mime);
+            } else {
+                final String nm = name;
+                new android.app.AlertDialog.Builder(this).setTitle("Unduh file ini?").setMessage(nm + "\n\nDisimpan di Download/" + AppBridge.FOLDER)
+                    .setPositiveButton("Ya, unduh", (d, w) -> fetchToFolder(url, nm, mime)).setNegativeButton("Batal", null).show();
+            }
         });
 
         Notif.init(this);
@@ -136,6 +143,25 @@ public class MainActivity extends Activity {
 
         if (b == null) web.loadUrl(HOME); else web.restoreState(b);
         ui.postDelayed(this::cekPembaruan, 4000);
+    }
+
+    /** Samakan status bar, bilah navigasi, dan latar dengan warna tema situs. */
+    void setBars(int c, boolean simpan) {
+        c = 0xFF000000 | c;
+        try {
+            getWindow().setStatusBarColor(c);
+            getWindow().setNavigationBarColor(c);
+            if (root != null) root.setBackgroundColor(c);
+            if (web != null) web.setBackgroundColor(c);
+            double lum = (0.299 * android.graphics.Color.red(c) + 0.587 * android.graphics.Color.green(c) + 0.114 * android.graphics.Color.blue(c)) / 255.0;
+            if (Build.VERSION.SDK_INT >= 23) {
+                View d = getWindow().getDecorView();
+                int f = d.getSystemUiVisibility();
+                int terang = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+                d.setSystemUiVisibility(lum > 0.6 ? (f | terang) : (f & ~terang));
+            }
+            if (simpan) getSharedPreferences("mochi", MODE_PRIVATE).edit().putInt("bar", c).apply();
+        } catch (Throwable e) { /* abaikan */ }
     }
 
     /** Pembaruan: (1) data situs dari www.hiurakyuu.web.id, (2) cek APK baru (rilis MochiLyn App), diunduh dan dipasang di dalam aplikasi. Otomatis tiap buka aplikasi (maks. 1x / 20 menit); manual lewat window.mochiCekUpdate(). */

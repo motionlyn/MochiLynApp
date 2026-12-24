@@ -19,10 +19,9 @@
       r.readAsDataURL(blob.slice(awal, akhir));
     });
   }
-  window.__mochiBlob = async function (url, nama, mime) {
+  async function simpanBlob(blob, nama, mime) {
     var id = '';
     try {
-      var blob = await (await fetch(url)).blob();
       id = B.saveOpen(T, nama || 'MochiLyn', mime || blob.type || '');
       if (!id) throw new Error('tidak bisa membuat berkas');
       try { B.saveTotal(T, id, blob.size); } catch (e) { /* abaikan */ }
@@ -36,6 +35,25 @@
       if (id) B.saveClose(T, id, false);
       B.toast(T, 'Unduhan gagal');
     }
+  }
+  // Konfirmasi sebelum unduh ("Yakin atau tidak jadi")
+  function tanya(nama, ya) {
+    var m0 = document.getElementById('mochiAsk'); if (m0) m0.remove();
+    var m = el('<div id="mochiAsk" class="mu-bg" role="dialog" aria-modal="true" aria-label="Unduh file"><div class="mu-box"><h3>Unduh file ini?</h3><p class="mu-fn"></p>' +
+      '<p class="mu-note">Disimpan di Download/MochiLynFile.</p><div class="mu-btns"><button type="button" class="btn" data-a="ya">Ya, unduh</button><button type="button" class="mini" data-a="batal">Batal</button></div></div></div>');
+    m.querySelector('.mu-fn').textContent = nama;
+    document.body.appendChild(m);
+    m.addEventListener('click', function (e) {
+      if (e.target === m) return m.remove();
+      var b = e.target.closest('button[data-a]'); if (!b) return;
+      m.remove(); if (b.dataset.a === 'ya') ya();
+    });
+  }
+  // blob:/data:/berkas situs: ambil isinya SEKARANG (sebelum situs sempat mencabut blob-nya), simpan setelah pengguna setuju
+  window.__mochiBlob = function (url, nama, mime) {
+    var nm = nama || 'MochiLyn', p = fetch(url).then(function (r) { return r.blob(); });
+    p.catch(function () { /* ditangani saat disimpan */ });
+    tanya(nm, function () { p.then(function (b) { return simpanBlob(b, nm, mime); }).catch(function () { B.toast(T, 'Unduhan gagal'); }); });
   };
 
   // 2b) <a download="nama">: WebView tidak meneruskan nama berkas ke aplikasi (hanya blob:uuid) -> tangani sendiri supaya nama asli terpakai
@@ -44,7 +62,7 @@
       var h = a.href || '', n = a.getAttribute('download');
       if (n === null || !h) return false;
       if (/^(blob:|data:)/i.test(h) || h.indexOf(location.origin + '/') === 0) { window.__mochiBlob(h, n || h.split('?')[0].split('/').pop() || 'MochiLyn', a.type || ''); return true; }
-      if (/^https?:/i.test(h)) { B.saveUrl(T, h, n || h.split('?')[0].split('/').pop() || 'MochiLyn', a.type || ''); return true; }
+      if (/^https?:/i.test(h)) { var nm = n || h.split('?')[0].split('/').pop() || 'MochiLyn', ty = a.type || ''; tanya(nm, function () { B.saveUrl(T, h, nm, ty); }); return true; }
     } catch (e) { /* biarkan perilaku bawaan */ }
     return false;
   }
@@ -55,6 +73,31 @@
     if (a && tanganiUnduh(a)) { e.preventDefault(); e.stopPropagation(); }
   }, true);
 
+
+  // 2c) Tekan-tahan: tanpa menu konteks / seret tautan (kolom isian tetap normal)
+  document.addEventListener('contextmenu', function (e) { var t = e.target; if (!(t && t.closest && t.closest('input,textarea,[contenteditable=""],[contenteditable="true"]'))) e.preventDefault(); }, true);
+  document.addEventListener('dragstart', function (e) { e.preventDefault(); }, true);
+
+  // 2d) Warna status bar / bilah navigasi mengikuti tema situs
+  var barLalu = '';
+  function hex(c) { var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(c || ''); if (!m || (m[4] !== undefined && +m[4] === 0)) return ''; return '#' + [1, 2, 3].map(function (i) { return ('0' + (+m[i]).toString(16)).slice(-2); }).join(''); }
+  function sinkronBar() {
+    try {
+      var c = (document.body && hex(getComputedStyle(document.body).backgroundColor)) || hex(getComputedStyle(document.documentElement).backgroundColor);
+      if (!c) { var mt = document.querySelector('meta[name="theme-color"]'); c = mt ? mt.getAttribute('content') : ''; }
+      if (/^#[0-9a-f]{6}$/i.test(c) && c !== barLalu) { barLalu = c; B.barColor(T, c); }
+    } catch (e) { /* abaikan */ }
+  }
+  setInterval(sinkronBar, 1200); window.addEventListener('load', sinkronBar); document.addEventListener('DOMContentLoaded', sinkronBar);
+
+  // "Pasang aplikasi" (PWA) tidak berlaku di dalam aplikasi: sembunyikan tombol + judul bagiannya
+  function sembunyiPwa() {
+    document.querySelectorAll('[data-pwa]').forEach(function (b) {
+      var l = b.closest('.hmb-list'), h = l && l.previousElementSibling;
+      if (l) l.style.display = 'none'; else b.style.display = 'none';
+      if (h && h.classList && h.classList.contains('hmb-sec')) h.style.display = 'none';
+    });
+  }
 
   // 4) Tombol "Update aplikasi" di menu Pintasan: versi saat ini, versi terbaru (GitHub Releases), unduh + pasang, muat ulang data situs
   var info = {}; try { info = JSON.parse(B.appInfo(T) || '{}'); } catch (e) { /* abaikan */ }
@@ -116,6 +159,7 @@
     if (sisip) return; sisip = true;
     requestAnimationFrame(function () {
       sisip = false;
+      sembunyiPwa();
       if (document.querySelector('[data-mochi-upd]')) return;
       var sv = document.querySelector('.hmb-it[data-sv]'), daftar = null;
       if (!sv) {

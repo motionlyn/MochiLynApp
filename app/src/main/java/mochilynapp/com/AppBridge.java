@@ -60,6 +60,12 @@ public class AppBridge {
         act.runOnUiThread(() -> act.unduhApk(url));
     }
 
+    /** Warna status bar / bilah navigasi mengikuti tema situs (hex #RRGGBB). */
+    @JavascriptInterface public void barColor(String t, final String hex) {
+        if (bad(t) || hex == null || !hex.matches("^#[0-9a-fA-F]{6}$")) return;
+        act.runOnUiThread(() -> act.setBars(android.graphics.Color.parseColor(hex), true));
+    }
+
     @JavascriptInterface public boolean chessReady(String t) { return !bad(t) && MochiEngine.ok; }
 
     /** Mulai berpikir di thread terpisah; hasil dikirim ke window.__mochiChess(id, "uci|skor|depth|node|jenis"). */

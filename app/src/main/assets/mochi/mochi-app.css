@@ -7,6 +7,8 @@ html.mochi-app header, html.mochi-app .top, html.mochi-app #top { padding-top: m
 /* Seperti aplikasi asli: teks tidak bisa diseleksi / disalin lewat tekan-tahan (kolom isian tetap bisa) */
 html.mochi-app, html.mochi-app * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 html.mochi-app input, html.mochi-app textarea, html.mochi-app [contenteditable=""], html.mochi-app [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
+html.mochi-app a, html.mochi-app img { -webkit-user-drag: none; user-drag: none; }
+html.mochi-app [data-pwa] { display: none !important; }
 
 /* Update aplikasi */
 .hmb-upd small{margin-left:auto;opacity:.8;font-weight:700;padding-left:8px}
@@ -25,3 +27,4 @@ html.mochi-app input, html.mochi-app textarea, html.mochi-app [contenteditable="
 @keyframes muInd{from{margin-left:-35%}to{margin-left:100%}}
 .mu-ptxt{margin:0 0 8px;font-size:.86rem;font-weight:700;overflow-wrap:anywhere}
 .mu-prog[hidden],.mu-ptxt[hidden]{display:none}
+.mu-fn{margin:0 0 8px;font-weight:800;overflow-wrap:anywhere}
