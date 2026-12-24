@@ -15,3 +15,9 @@ html.mochi-app header, html.mochi-app .top, html.mochi-app #top { padding-top: m
 .mu-note{margin:6px 0 12px;font-size:.82rem;opacity:.7}
 .mu-btns{display:flex;flex-wrap:wrap;gap:8px}.mu-btns .btn{flex:1 1 100%}
 .mu-btns button:disabled{opacity:.5}
+.mu-prog{height:10px;border-radius:6px;border:2px solid var(--ink,#fff);overflow:hidden;margin:2px 0 6px}
+.mu-prog i{display:block;height:100%;width:0;background:#30a46c;transition:width .25s}
+.mu-prog.ind i{width:35%!important;animation:muInd 1s linear infinite}
+@keyframes muInd{from{margin-left:-35%}to{margin-left:100%}}
+.mu-ptxt{margin:0 0 8px;font-size:.86rem;font-weight:700;overflow-wrap:anywhere}
+.mu-prog[hidden],.mu-ptxt[hidden]{display:none}

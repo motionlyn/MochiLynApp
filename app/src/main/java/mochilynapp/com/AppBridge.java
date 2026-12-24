@@ -19,14 +19,14 @@ import java.util.concurrent.Executors;
 
 /** Objek JavaScript "MochiApp" (hanya untuk halaman asli aplikasi). Semua pemanggilan wajib menyertakan token acak per proses. */
 public class AppBridge {
-    public static final String FOLDER = "MochiLynD";
+    public static final String FOLDER = "MochiLynFile";
     private final MainActivity act;
     private final WebView web;
     public final String token = java.util.UUID.randomUUID().toString().replace("-", "");
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
     private final Map<String, Out> outs = new HashMap<>();
 
-    private static class Out { Uri uri; ParcelFileDescriptor pfd; java.io.FileOutputStream os; File file; String name; String mime; }
+    private static class Out { Uri uri; ParcelFileDescriptor pfd; java.io.FileOutputStream os; File file; String name; String mime; Notif.Lacak lk; long done, total; }
 
     AppBridge(MainActivity a, WebView w) { act = a; web = w; }
 
@@ -54,7 +54,7 @@ public class AppBridge {
         }).start();
     }
 
-    /** Unduh + pasang APK (hanya dari rilis GitHub MochiLynApp). */
+    /** Unduh APK terbaru di dalam aplikasi (progres di notifikasi + window.__mochiUpdProg), lalu buka pemasang. Hanya dari rilis MochiLynApp. */
     @JavascriptInterface public void downloadApp(String t, final String url) {
         if (bad(t) || url == null || !url.matches("^https://github\\.com/motionlyn/MochiLynApp/releases/download/[\\w.\\-]+/[\\w.\\-]+\\.apk$")) return;
         act.runOnUiThread(() -> act.unduhApk(url));
@@ -82,7 +82,7 @@ public class AppBridge {
         return s.length() > 100 ? s.substring(s.length() - 100) : s;
     }
 
-    /** Buka berkas keluaran di Download/MochiLynD. Hasil: id sesi unduhan, atau "" kalau gagal. */
+    /** Buka berkas keluaran di Download/MochiLynFile (+ notifikasi progres). Hasil: id sesi unduhan, atau "" kalau gagal. */
     @JavascriptInterface public String saveOpen(String t, String name, String mime) {
         if (bad(t)) return "";
         try {
@@ -104,11 +104,22 @@ public class AppBridge {
             }
             if (o.pfd == null) return "";
             o.os = new java.io.FileOutputStream(o.pfd.getFileDescriptor());
+            o.lk = new Notif.Lacak(act, o.name);
             String id = java.util.UUID.randomUUID().toString();
             synchronized (outs) { outs.put(id, o); }
             return id;
         } catch (Throwable e) { return ""; }
     }
+
+    /** Ukuran total (byte) supaya notifikasi bisa menampilkan persentase. */
+    @JavascriptInterface public void saveTotal(String t, String id, double total) {
+        if (bad(t)) return;
+        setTotal(id, (long) total);
+    }
+
+    void setTotal(String id, long total) { synchronized (outs) { Out o = outs.get(id); if (o != null) { o.total = total; if (o.lk != null) o.lk.naik(o.done, o.total); } } }
+
+    Notif.Lacak lacakOf(String id) { synchronized (outs) { Out o = outs.get(id); return o == null ? null : o.lk; } }
 
     /** Tulis satu potongan base64 (panjang kelipatan 4 kecuali yang terakhir). */
     @JavascriptInterface public boolean saveChunk(String t, String id, String b64) {
@@ -116,8 +127,11 @@ public class AppBridge {
         Out o; synchronized (outs) { o = outs.get(id); }
         if (o == null || o.pfd == null) return false;
         try {
-            if (MochiEngine.ok) { try { o.os.flush(); if (MochiEngine.nWriteB64(o.pfd.getFd(), b64) >= 0) return true; } catch (Throwable e) { /* jatuh ke Java */ } }
-            o.os.write(android.util.Base64.decode(b64, android.util.Base64.DEFAULT));
+            boolean ok = false;
+            if (MochiEngine.ok) { try { o.os.flush(); if (MochiEngine.nWriteB64(o.pfd.getFd(), b64) >= 0) ok = true; } catch (Throwable e) { /* jatuh ke Java */ } }
+            if (!ok) o.os.write(android.util.Base64.decode(b64, android.util.Base64.DEFAULT));
+            o.done += (long) b64.length() * 3 / 4;
+            if (o.lk != null) o.lk.naik(o.done, o.total);
             return true;
         } catch (Throwable e) { return false; }
     }
@@ -128,10 +142,25 @@ public class AppBridge {
         if (o == null) return "";
         try { if (o.pfd != null) o.pfd.close(); } catch (Throwable e) { /* abaikan */ }
         try {
-            if (!sukses) { if (o.uri != null) act.getContentResolver().delete(o.uri, null, null); else if (o.file != null) o.file.delete(); return ""; }
+            if (!sukses) {
+                if (o.uri != null) act.getContentResolver().delete(o.uri, null, null); else if (o.file != null) o.file.delete();
+                if (o.lk != null) o.lk.gagal("Unduhan gagal");
+                return "";
+            }
             if (o.file != null) android.media.MediaScannerConnection.scanFile(act, new String[]{o.file.getAbsolutePath()}, new String[]{o.mime}, null);
+            if (o.lk != null) o.lk.selesai("Selesai  ·  Download/" + FOLDER, bukaIntent(o));
         } catch (Throwable e) { /* abaikan */ }
         return "Download/" + FOLDER + "/" + o.name;
+    }
+
+    /** Ketuk notifikasi selesai = buka berkasnya. */
+    private android.app.PendingIntent bukaIntent(Out o) {
+        try {
+            Uri u = o.uri != null ? o.uri : androidx.core.content.FileProvider.getUriForFile(act, act.getPackageName() + ".fp", o.file);
+            android.content.Intent in = new android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(u, o.mime)
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION | android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            return android.app.PendingIntent.getActivity(act, o.lk == null ? 0 : o.lk.id, in, android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+        } catch (Throwable e) { return null; }
     }
 
     java.io.OutputStream streamOf(String id) { synchronized (outs) { Out o = outs.get(id); return o == null ? null : o.os; } }

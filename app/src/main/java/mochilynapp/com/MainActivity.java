@@ -35,7 +35,7 @@ import java.nio.charset.StandardCharsets;
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String HOME = "https://" + HOST + "/index.html";
-    private static final int REQ_FILE = 71, REQ_PERM = 72;
+    private static final int REQ_FILE = 71, REQ_PERM = 72, REQ_NOTIF = 73;
 
     private WebView web;
     private AppBridge bridge;
@@ -128,11 +128,17 @@ public class MainActivity extends Activity {
             } else fetchToFolder(url, name, mime);
         });
 
+        Notif.init(this);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+        else if (Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT <= 28 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_NOTIF);
+
         if (b == null) web.loadUrl(HOME); else web.restoreState(b);
         ui.postDelayed(this::cekPembaruan, 4000);
     }
 
-    /** Pembaruan: (1) data situs dari www.hiurakyuu.web.id, (2) APK baru dari GitHub Releases. Otomatis tiap buka aplikasi (maks. 1x / 20 menit); manual lewat window.mochiCekUpdate(). */
+    /** Pembaruan: (1) data situs dari www.hiurakyuu.web.id, (2) cek APK baru (rilis MochiLyn App), diunduh dan dipasang di dalam aplikasi. Otomatis tiap buka aplikasi (maks. 1x / 20 menit); manual lewat window.mochiCekUpdate(). */
     void cekPembaruan() { cekPembaruan(false); }
     void cekPembaruan(final boolean manual) {
         if (cekJalan || web == null) return;
@@ -153,8 +159,8 @@ public class MainActivity extends Activity {
                 else if (manual) android.widget.Toast.makeText(this, "Cek pembaruan gagal: " + h.galat, android.widget.Toast.LENGTH_LONG).show();
                 if (apk != null) {
                     final String[] p = apk.split("\\|", 2);
-                    new android.app.AlertDialog.Builder(this).setTitle("Aplikasi versi baru").setMessage("MochiLyn App build " + p[0] + " tersedia. Unduh sekarang?")
-                        .setPositiveButton("Unduh", (d, w) -> unduhApk(p[1]))
+                    new android.app.AlertDialog.Builder(this).setTitle("Aplikasi versi baru").setMessage("MochiLyn App build " + p[0] + " tersedia. Unduh dan pasang sekarang?")
+                        .setPositiveButton("Unduh & pasang", (d, w) -> unduhApk(p[1]))
                         .setNegativeButton("Nanti", null).show();
                 }
             });
@@ -194,40 +200,83 @@ public class MainActivity extends Activity {
         return r.optLong("build") + "|" + r.optString("url");
     }
 
-    private long unduhId = -1;
-    private android.content.BroadcastReceiver unduhRx;
+    private volatile boolean unduhJalan = false;
+    private java.io.File apkTunda = null;   // APK sudah diunduh, menunggu izin "pasang dari sumber ini"
 
-    /** Unduh APK rilis lewat DownloadManager (notifikasi sistem) lalu buka pemasang begitu selesai. */
-    void unduhApk(String url) {
-        try {
-            android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-            String nama = url.substring(url.lastIndexOf('/') + 1);
-            android.app.DownloadManager.Request rq = new android.app.DownloadManager.Request(Uri.parse(url));
-            rq.setTitle("MochiLyn App " + nama).setDescription("Mengunduh pembaruan aplikasi")
-              .setMimeType("application/vnd.android.package-archive")
-              .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-              .setDestinationInExternalFilesDir(this, android.os.Environment.DIRECTORY_DOWNLOADS, nama);
-            unduhId = dm.enqueue(rq);
-            if (unduhRx == null) {
-                unduhRx = new android.content.BroadcastReceiver() {
-                    @Override public void onReceive(android.content.Context c, Intent i) {
-                        long id = i.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1);
-                        if (id != unduhId) return;
-                        try {
-                            android.app.DownloadManager d = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-                            Uri u = d.getUriForDownloadedFile(id);
-                            if (u == null) { android.widget.Toast.makeText(MainActivity.this, "Unduhan gagal", android.widget.Toast.LENGTH_LONG).show(); return; }
-                            Intent in = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                            startActivity(in);
-                        } catch (Throwable e) { android.widget.Toast.makeText(MainActivity.this, "Buka notifikasi unduhan untuk memasang", android.widget.Toast.LENGTH_LONG).show(); }
+    /** Kirim status unduhan APK ke halaman: {s:'unduh'|'selesai'|'gagal'|'izin', p:0-100, d:byte, t:byte, m:pesan}. */
+    private void kabar(final String st, final int p, final long d, final long t, final String m) {
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.__mochiUpdProg&&window.__mochiUpdProg(" +
+            "{s:" + org.json.JSONObject.quote(st) + ",p:" + p + ",d:" + d + ",t:" + t + ",m:" + org.json.JSONObject.quote(m == null ? "" : m) + "})", null); });
+    }
+
+    /** Unduh APK rilis langsung di dalam aplikasi (notifikasi + progres di jendela update), lalu buka pemasang Android. */
+    void unduhApk(final String url) {
+        if (unduhJalan) { android.widget.Toast.makeText(this, "Unduhan pembaruan sedang berjalan", android.widget.Toast.LENGTH_SHORT).show(); return; }
+        unduhJalan = true;
+        final String nama = url.substring(url.lastIndexOf('/') + 1);
+        android.widget.Toast.makeText(this, "Mengunduh pembaruan…", android.widget.Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            Notif.Lacak lk = new Notif.Lacak(this, "Update MochiLyn App");
+            java.io.File dir = new java.io.File(getCacheDir(), "update");
+            java.io.File f = new java.io.File(dir, nama);
+            try {
+                dir.mkdirs();
+                java.io.File[] lama = dir.listFiles();
+                if (lama != null) for (java.io.File x : lama) x.delete();
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(20000); c.setReadTimeout(30000); c.setInstanceFollowRedirects(true);
+                if (c.getResponseCode() / 100 != 2) throw new RuntimeException("HTTP " + c.getResponseCode());
+                long total = c.getContentLengthLong(), done = 0, lastJs = 0;
+                kabar("unduh", 0, 0, total, "");
+                try (InputStream in = c.getInputStream(); java.io.FileOutputStream os = new java.io.FileOutputStream(f)) {
+                    byte[] buf = new byte[65536]; int n;
+                    while ((n = in.read(buf)) > 0) {
+                        os.write(buf, 0, n); done += n;
+                        lk.naik(done, total);
+                        long now = android.os.SystemClock.uptimeMillis();
+                        if (now - lastJs > 250) { lastJs = now; kabar("unduh", total > 0 ? (int) Math.min(100, done * 100 / total) : -1, done, total, ""); }
                     }
-                };
-                android.content.IntentFilter f = new android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-                if (Build.VERSION.SDK_INT >= 33) registerReceiver(unduhRx, f, RECEIVER_EXPORTED); else registerReceiver(unduhRx, f);
+                }
+                if (total > 0 && f.length() != total) throw new RuntimeException("berkas tidak lengkap");
+                java.io.FileInputStream ck = new java.io.FileInputStream(f); int b0 = ck.read(), b1 = ck.read(); ck.close();
+                if (f.length() < 100000 || b0 != 'P' || b1 != 'K') throw new RuntimeException("berkas bukan APK");
+                final java.io.File apk = f;
+                lk.selesai("Unduhan selesai  ·  ketuk untuk memasang", pendingPasang(apk));
+                kabar("selesai", 100, done, total, "");
+                runOnUiThread(() -> pasang(apk));
+            } catch (Throwable e) {
+                f.delete();
+                lk.gagal("Unduhan pembaruan gagal");
+                kabar("gagal", 0, 0, 0, String.valueOf(e.getMessage()));
+                final String m = String.valueOf(e.getMessage());
+                runOnUiThread(() -> android.widget.Toast.makeText(this, "Unduhan pembaruan gagal: " + m, android.widget.Toast.LENGTH_LONG).show());
+            } finally { unduhJalan = false; }
+        }).start();
+    }
+
+    private Intent intentPasang(java.io.File f) {
+        Uri u = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".fp", f);
+        return new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    private android.app.PendingIntent pendingPasang(java.io.File f) {
+        try { return android.app.PendingIntent.getActivity(this, 5151, intentPasang(f), android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT); } catch (Throwable e) { return null; }
+    }
+
+    /** Buka pemasang Android untuk APK yang sudah diunduh. Pertama kali Android meminta izin "pasang dari sumber ini" untuk MochiLyn App. */
+    void pasang(java.io.File f) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                apkTunda = f;
+                android.widget.Toast.makeText(this, "Aktifkan \"Izinkan dari sumber ini\" untuk MochiLyn App, lalu kembali ke aplikasi", android.widget.Toast.LENGTH_LONG).show();
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                kabar("izin", 100, 0, 0, "");
+                return;
             }
-            android.widget.Toast.makeText(this, "Mengunduh pembaruan… cek notifikasi", android.widget.Toast.LENGTH_LONG).show();
+            apkTunda = null;
+            startActivity(intentPasang(f));
         } catch (Throwable e) {
-            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Throwable x) { /* abaikan */ }
+            android.widget.Toast.makeText(this, "Tidak bisa membuka pemasang: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
         }
     }
 
@@ -256,7 +305,7 @@ public class MainActivity extends Activity {
         } catch (Throwable e) { return res; }
     }
 
-    /** Unduh URL http(s) ke Download/MochiLynD. */
+    /** Unduh URL http(s) ke Download/MochiLynFile (notifikasi dengan persentase). */
     void fetchToFolder(final String url, final String name, final String mime) {
         new Thread(() -> {
             boolean ok = false; String where = "";
@@ -267,8 +316,13 @@ public class MainActivity extends Activity {
                 c.setConnectTimeout(20000); c.setReadTimeout(60000);
                 String ck = CookieManager.getInstance().getCookie(url); if (ck != null) c.setRequestProperty("Cookie", ck);
                 if (c.getResponseCode() / 100 != 2) throw new RuntimeException("HTTP " + c.getResponseCode());
+                long total = c.getContentLengthLong(), done = 0;
+                Notif.Lacak lk = bridge.lacakOf(id);
                 OutputStream os = bridge.streamOf(id);
-                try (InputStream in = c.getInputStream()) { byte[] buf = new byte[65536]; int n; while ((n = in.read(buf)) > 0) os.write(buf, 0, n); }
+                try (InputStream in = c.getInputStream()) {
+                    byte[] buf = new byte[65536]; int n;
+                    while ((n = in.read(buf)) > 0) { os.write(buf, 0, n); done += n; if (lk != null) lk.naik(done, total); }
+                }
                 ok = true;
             } catch (Throwable e) { ok = false; }
             if (!id.isEmpty()) where = bridge.saveClose(bridge.token, id, ok);
@@ -298,6 +352,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); if (web != null) web.saveState(b); }
     @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
-    @Override protected void onResume() { super.onResume(); if (web != null) { web.onResume(); ui.postDelayed(this::cekPembaruan, 2500); } }
-    @Override protected void onDestroy() { try { if (unduhRx != null) unregisterReceiver(unduhRx); } catch (Throwable e) { /* abaikan */ } if (web != null) { web.destroy(); web = null; } super.onDestroy(); }
+    @Override protected void onResume() {
+        super.onResume();
+        if (web != null) { web.onResume(); ui.postDelayed(this::cekPembaruan, 2500); }
+        if (apkTunda != null && apkTunda.exists() && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) pasang(apkTunda);
+    }
+    @Override protected void onDestroy() { if (web != null) { web.destroy(); web = null; } super.onDestroy(); }
 }

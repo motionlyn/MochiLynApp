@@ -10,7 +10,7 @@
 
   window.mochiCekUpdate = function () { B.checkUpdate(T); };
 
-  // 2) Unduhan blob:/data: -> Download/MochiLynD (potongan base64 ke bridge)
+  // 2) Unduhan blob:/data: -> Download/MochiLynFile (potongan base64 ke bridge)
   function baca(blob, awal, akhir) {
     return new Promise(function (ok, no) {
       var r = new FileReader();
@@ -25,6 +25,7 @@
       var blob = await (await fetch(url)).blob();
       id = B.saveOpen(T, nama || 'MochiLyn', mime || blob.type || '');
       if (!id) throw new Error('tidak bisa membuat berkas');
+      try { B.saveTotal(T, id, blob.size); } catch (e) { /* abaikan */ }
       var STEP = 3 * 256 * 1024;   // kelipatan 3 byte -> base64 tanpa padding di tengah
       for (var p = 0; p < blob.size; p += STEP) {
         if (!B.saveChunk(T, id, await baca(blob, p, Math.min(blob.size, p + STEP)))) throw new Error('gagal menulis');
@@ -40,29 +41,45 @@
 
   // 4) Tombol "Update aplikasi" di menu Pintasan: versi saat ini, versi terbaru (GitHub Releases), unduh + pasang, muat ulang data situs
   var info = {}; try { info = JSON.parse(B.appInfo(T) || '{}'); } catch (e) { /* abaikan */ }
-  var rilis = null, cekSedang = false;
+  var rilis = null, cekSedang = false, prog = null;   // prog: status unduhan APK dari aplikasi
   function el(h) { var d = document.createElement('div'); d.innerHTML = h; return d.firstElementChild; }
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function nomor(v) { var m = /(\d+)$/.exec(String(v || '')); return m ? +m[1] : 0; }
   function adaBaru() { return !!(rilis && rilis.ok && nomor(rilis.versi) > nomor(info.versi)); }
   function labelMenu() { return !rilis ? 'v' + (info.versi || '?') : !rilis.ok ? 'v' + (info.versi || '?') : adaBaru() ? 'v' + info.versi + ' → v' + rilis.versi : 'terbaru'; }
   function segarkanEntri() { document.querySelectorAll('[data-mochi-upd] small').forEach(function (s) { s.textContent = labelMenu(); }); document.querySelectorAll('[data-mochi-upd]').forEach(function (a) { a.classList.toggle('baru', adaBaru()); }); }
+  function mb(b) { b = +b || 0; return b < 1048576 ? Math.round(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB'; }
   function isiModal() {
     var m = document.getElementById('mochiUpd'); if (!m) return;
     var terbaru = cekSedang ? 'memeriksa…' : !rilis ? '-' : !rilis.ok ? 'gagal memeriksa (cek internet)' : 'v' + rilis.versi + (adaBaru() ? '  ·  tersedia' : '  ·  sudah terbaru');
     m.querySelector('.mu-now').textContent = 'v' + (info.versi || '?');
     m.querySelector('.mu-new').textContent = terbaru;
     m.querySelector('.mu-site').textContent = info.situs || '-';
-    var u = m.querySelector('[data-a=unduh]'); u.disabled = !adaBaru() || cekSedang; u.textContent = adaBaru() ? 'Unduh & pasang v' + rilis.versi : 'Unduh & pasang';
-    m.querySelector('[data-a=cek]').disabled = cekSedang;
+    var sibuk = !!(prog && prog.s === 'unduh');
+    var u = m.querySelector('[data-a=unduh]'); u.disabled = !adaBaru() || cekSedang || sibuk;
+    u.textContent = sibuk ? 'Mengunduh… ' + (prog.p >= 0 ? prog.p + '%' : '') : prog && prog.s === 'gagal' ? 'Coba unduh lagi' : adaBaru() ? 'Unduh & pasang v' + rilis.versi : 'Unduh & pasang';
+    m.querySelector('[data-a=cek]').disabled = cekSedang || sibuk;
+    var pb = m.querySelector('.mu-prog'), pt = m.querySelector('.mu-ptxt');
+    pb.hidden = pt.hidden = !prog;
+    if (prog) {
+      var bar = pb.firstElementChild;
+      bar.style.width = (prog.s === 'selesai' || prog.s === 'izin' ? 100 : Math.max(0, prog.p)) + '%';
+      pb.classList.toggle('ind', prog.s === 'unduh' && prog.p < 0);
+      pt.textContent = prog.s === 'unduh' ? (prog.p >= 0 ? prog.p + '%  ·  ' + mb(prog.d) + ' / ' + mb(prog.t) : 'Mengunduh… ' + mb(prog.d))
+        : prog.s === 'selesai' ? 'Unduhan selesai. Ikuti layar pemasang Android untuk memasang.'
+        : prog.s === 'izin' ? 'Aktifkan "Izinkan dari sumber ini" untuk MochiLyn App, lalu kembali ke aplikasi; pemasangan lanjut otomatis.'
+        : 'Unduhan gagal' + (prog.m ? ': ' + prog.m : '') + '.';
+    }
   }
+  window.__mochiUpdProg = function (p) { prog = p || null; isiModal(); };
   window.__mochiUpd = function (r) { cekSedang = false; rilis = r || { ok: false }; segarkanEntri(); isiModal(); };
   function cek() { if (cekSedang) return; cekSedang = true; isiModal(); try { B.checkApp(T); } catch (e) { window.__mochiUpd({ ok: false }); } }
   function bukaModal() {
     var m = document.getElementById('mochiUpd'); if (m) m.remove();
     m = el('<div id="mochiUpd" class="mu-bg" role="dialog" aria-modal="true" aria-label="Update aplikasi"><div class="mu-box"><h3>Update aplikasi</h3>' +
       '<dl><dt>Versi saat ini</dt><dd class="mu-now"></dd><dt>Versi terbaru</dt><dd class="mu-new"></dd><dt>Data situs</dt><dd class="mu-site"></dd></dl>' +
-      '<p class="mu-note">Versi terbaru dibaca dari rilis GitHub MochiLyn App. Data situs (tampilan &amp; fitur) diperbarui terpisah dari website.</p>' +
+      '<div class="mu-prog" hidden><i></i></div><p class="mu-ptxt" hidden></p>' +
+      '<p class="mu-note">Pembaruan diunduh dan dipasang langsung di aplikasi; progres juga tampil di notifikasi. Data situs (tampilan &amp; fitur) diperbarui terpisah dari website.</p>' +
       '<div class="mu-btns"><button type="button" class="btn" data-a="unduh" disabled>Unduh &amp; pasang</button>' +
       '<button type="button" class="mini" data-a="cek">Cek lagi</button><button type="button" class="mini" data-a="situs">Muat ulang data situs</button><button type="button" class="mini" data-a="tutup">Tutup</button></div></div></div>');
     document.body.appendChild(m);
@@ -73,7 +90,7 @@
       if (a === 'tutup') m.remove();
       else if (a === 'cek') cek();
       else if (a === 'situs') { try { B.checkUpdate(T); } catch (x) { /* abaikan */ } }
-      else if (a === 'unduh' && adaBaru()) { try { B.downloadApp(T, rilis.url); } catch (x) { /* abaikan */ } }
+      else if (a === 'unduh' && adaBaru()) { prog = { s: 'unduh', p: 0, d: 0, t: 0 }; isiModal(); try { B.downloadApp(T, rilis.url); } catch (x) { prog = { s: 'gagal', p: 0, d: 0, t: 0, m: 'tidak bisa memulai' }; isiModal(); } }
     });
     isiModal(); cek();
   }
@@ -84,13 +101,18 @@
       sisip = false;
       if (document.querySelector('[data-mochi-upd]')) return;
       var sv = document.querySelector('.hmb-it[data-sv]'), daftar = null;
-      if (!sv) { var ss = document.querySelectorAll('.hmb-sec'); for (var i = 0; i < ss.length && !daftar; i++) if (/pintasan/i.test(ss[i].textContent)) daftar = ss[i].nextElementSibling; if (!daftar) return; }
+      if (!sv) {
+        var ss = document.querySelectorAll('.hmb-sec'); for (var i = 0; i < ss.length && !daftar; i++) if (/pintasan/i.test(ss[i].textContent)) daftar = ss[i].nextElementSibling;
+        if (!daftar) { var ls = document.querySelectorAll('#hmbBody .hmb-list'); daftar = ls.length ? ls[ls.length - 1] : null; }   // menu terbuka tapi tanpa Pintasan: taruh di daftar terakhir
+        if (!daftar) return;
+      }
       var a = el('<button type="button" class="hmb-it hmb-upd" data-mochi-upd="1"><span class="hmb-ic">⬆</span>Update aplikasi <small></small></button>');
       a.onclick = function () { var c = document.getElementById('hmbClose') || document.querySelector('.hmb-x,[data-hmb-close]'); try { if (c) c.click(); } catch (e) { /* abaikan */ } setTimeout(bukaModal, 150); };
       if (sv) sv.insertAdjacentElement('afterend', a); else daftar.appendChild(a); segarkanEntri();
       if (!rilis && !cekSedang) cek();
     });
   }
+  window.mochiBukaUpdate = bukaModal;
   new MutationObserver(pasangEntri).observe(document.documentElement, { childList: true, subtree: true });
 
   // 3) Mesin catur native (C++): ganti ctThink milik catur.js setelah halaman dimuat; gagal -> mesin JavaScript bawaan

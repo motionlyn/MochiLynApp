@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- APK pembaruan yang diunduh di dalam aplikasi -->
+    <cache-path name="update" path="update/" />
+    <!-- Berkas hasil unduhan (Android 9 ke bawah) -->
+    <external-path name="unduhan" path="Download/MochiLynFile/" />
+</paths>
