@@ -38,6 +38,23 @@
     }
   };
 
+  // 2b) <a download="nama">: WebView tidak meneruskan nama berkas ke aplikasi (hanya blob:uuid) -> tangani sendiri supaya nama asli terpakai
+  function tanganiUnduh(a) {
+    try {
+      var h = a.href || '', n = a.getAttribute('download');
+      if (n === null || !h) return false;
+      if (/^(blob:|data:)/i.test(h) || h.indexOf(location.origin + '/') === 0) { window.__mochiBlob(h, n || h.split('?')[0].split('/').pop() || 'MochiLyn', a.type || ''); return true; }
+      if (/^https?:/i.test(h)) { B.saveUrl(T, h, n || h.split('?')[0].split('/').pop() || 'MochiLyn', a.type || ''); return true; }
+    } catch (e) { /* biarkan perilaku bawaan */ }
+    return false;
+  }
+  var klikAsli = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () { if (tanganiUnduh(this)) return; return klikAsli.apply(this, arguments); };
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[download]') : null;
+    if (a && tanganiUnduh(a)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+
 
   // 4) Tombol "Update aplikasi" di menu Pintasan: versi saat ini, versi terbaru (GitHub Releases), unduh + pasang, muat ulang data situs
   var info = {}; try { info = JSON.parse(B.appInfo(T) || '{}'); } catch (e) { /* abaikan */ }
