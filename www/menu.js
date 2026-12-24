@@ -113,8 +113,10 @@
     let h = '';
     if (tab === 'fitur') {
       const ps = PINTAS.filter(p => { const b = document.getElementById(p[0]); return b && !b.hidden; });
+      const svk = (typeof SVS !== 'undefined' && SVS) || {};
       h += `<p class="hmb-sec">Pintasan</p><div class="hmb-list"><button type="button" class="hmb-it" data-chat="1"><span class="hmb-ic">💬</span>Chat Global</button>`
-        + ps.map(p => `<button type="button" class="hmb-it" data-btn="${p[0]}"><span class="hmb-ic">${E(p[2])}</span>${E(p[1])}</button>`).join('') + '</div>';
+        + ps.map(p => `<button type="button" class="hmb-it" data-btn="${p[0]}"><span class="hmb-ic">${E(p[2])}</span>${E(p[1])}</button>`).join('')
+        + `<a class="hmb-it hmb-sv${svk.kelas ? ' ' + svk.kelas : ''}" data-sv="1" href="#statusserver" title="${E(svk.tip || 'Status server: memeriksa…')}"><span class="hmb-ic"><i class="hmb-dot"></i></span>Status Server <small>${E(svk.label || 'memeriksa…')}</small></a></div>`;
       h += musikHtml() + pasangHtml();
       const kzm = typeof window.kzDaftar === 'function' ? window.kzDaftar('menu', 'menu') : [];
       h += `<p class="hmb-sec">Menu website</p><div class="hmb-list">` + MENU.map(m => `<a class="hmb-it" href="${m[0]}"><span class="hmb-ic">›</span>${E(m[1])}</a>`).join('')

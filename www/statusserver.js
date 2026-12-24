@@ -29,15 +29,19 @@ function svsStatus() {
 }
 /* tombol kecil di header: hijau = online, merah = tidak melapor, abu = belum diketahui (belum dimuat / gagal menghubungi server) */
 function svsPill() {
-  const b = document.getElementById('svBtn'); if (!b) return;
   const d = SVS.d, st = svsStatus();
-  let kelas = '', tip = 'Status server: memeriksa…';
+  let kelas = '', tip = 'Status server: memeriksa…', label = 'memeriksa…';
   if (SVS.d) {
-    if (!d.ada) { kelas = 'off'; tip = 'Server: belum pernah melapor'; }
-    else if (st.umur < 180) { kelas = 'on'; tip = 'Server online (laporan ' + svsDur(st.umur) + ' lalu)'; }
-    else { kelas = 'off'; tip = 'Server mati / tidak melapor (terakhir ' + svsDur(st.umur) + ' lalu)'; }
-  } else if (SVS.err) tip = 'Status server tidak bisa dimuat';
-  b.className = 'sv-pill' + (kelas ? ' ' + kelas : ''); b.title = tip;
+    if (!d.ada) { kelas = 'off'; tip = 'Server: belum pernah melapor'; label = 'belum melapor'; }
+    else if (st.umur < 180) { kelas = 'on'; tip = 'Server online (laporan ' + svsDur(st.umur) + ' lalu)'; label = 'online'; }
+    else { kelas = 'off'; tip = 'Server mati / tidak melapor (terakhir ' + svsDur(st.umur) + ' lalu)'; label = 'offline'; }
+  } else if (SVS.err) { tip = 'Status server tidak bisa dimuat'; label = 'gagal memuat'; }
+  SVS.kelas = kelas; SVS.label = label; SVS.tip = tip;
+  // v318: tombol status pindah ke menu ☰ > Fitur > Pintasan (titik hijau = online, merah = mati, abu = belum diketahui)
+  document.querySelectorAll('[data-sv]').forEach(a => {
+    a.className = 'hmb-it hmb-sv' + (kelas ? ' ' + kelas : ''); a.title = tip;
+    const t = a.querySelector('small'); if (t) t.textContent = label;
+  });
 }
 function svsDraw() {
   svsPill();

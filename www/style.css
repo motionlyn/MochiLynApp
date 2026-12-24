@@ -2148,3 +2148,9 @@ html[data-ui="simple"] .tv-img{border-width:1px}
 .sv-pill.off{background:#e5484d}
 @keyframes svp{50%{opacity:.35}}
 @media (max-width:420px){.sv-pill{padding:3px 7px;font-size:11px}}
+
+/* v318: Status Server di menu Pintasan (titik: abu = belum diketahui, hijau = online, merah = mati) */
+.hmb-sv .hmb-dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#8a8a8a;vertical-align:middle}
+.hmb-sv.on .hmb-dot{background:#30a46c;animation:svp 2s infinite}
+.hmb-sv.off .hmb-dot{background:#e5484d}
+.hmb-sv small{margin-left:auto;opacity:.75;font-weight:600;padding-left:8px}
