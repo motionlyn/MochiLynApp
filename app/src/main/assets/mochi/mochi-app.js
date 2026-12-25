@@ -97,6 +97,7 @@
       list: function () { return new Promise(function (ok) { try { ok(JSON.parse(B.dlList(T, 'AnimeLynn') || '[]')); } catch (e) { ok([]); } }); },
       hapus: function (id) { try { return B.dlDelete(T, id, 'AnimeLynn'); } catch (e) { return false; } },
       putar: function (x) {
+        try { if (B.dlPlay && B.dlPlay(T, x.id, x.name, 'AnimeLynn')) return; } catch (e) { /* pakai pemutar web */ }
         var m = el('<div class="mu-bg mu-vid" role="dialog" aria-modal="true" aria-label="Putar video"><div class="mu-box mu-vbox"><h3 class="mu-fn"></h3><video controls autoplay playsinline></video><div class="mu-btns"><button type="button" class="mini" data-a="x">Tutup</button></div></div></div>');
         m.querySelector('.mu-fn').textContent = x.name;
         var v = m.querySelector('video');

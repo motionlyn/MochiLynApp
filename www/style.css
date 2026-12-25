@@ -2171,3 +2171,15 @@ html[data-ui="simple"] .tv-img{border-width:1px}
 .an-dlf{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px dashed var(--muted)}
 .an-dlf small{display:block;color:var(--muted)}
 .an-dlf-b{display:flex;gap:6px;flex-shrink:0}
+
+/* v320: loading AnimeLynn memakai animasi maskot (sudah bergerak sendiri, jadi tanpa goyangan CSS) */
+.an-load-m{animation:none;width:min(52vw,230px)}
+
+/* v320: jendela mengambang (mini player) */
+.an-mini{position:fixed;right:10px;bottom:86px;width:min(66vw,300px);z-index:190;border-radius:14px;overflow:hidden;background:#000;box-shadow:0 8px 28px rgba(0,0,0,.45);border:2px solid var(--ink,#fff);touch-action:none;user-select:none;-webkit-user-select:none}
+.an-mini .an-pl.mini{margin:0;width:100%;border-radius:0;box-shadow:none;aspect-ratio:16/9}
+.an-mini .an-pl.mini .an-ui,.an-mini .an-pl.mini .an-tap,.an-mini .an-pl.mini .an-sheet,.an-mini .an-pl.mini .an-hold,.an-mini .an-pl.mini .an-flash,.an-mini .an-pl.mini .an-dim{display:none!important}
+.an-mini-bar{position:absolute;left:0;right:0;top:0;z-index:5;display:flex;align-items:center;gap:2px;padding:3px 4px;background:linear-gradient(#000c,#0000);color:#fff}
+.an-mini-t{flex:1;min-width:0;font-size:.7rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:4px}
+.an-mini-bar button{width:30px;height:30px;display:grid;place-items:center;border:0;background:none;color:#fff;font-size:.95rem;font-weight:800;cursor:pointer;padding:0}
+.an-mini-bar button svg{width:18px;height:18px;fill:currentColor}

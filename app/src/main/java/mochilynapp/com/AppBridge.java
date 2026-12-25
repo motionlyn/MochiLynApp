@@ -212,6 +212,24 @@ public class AppBridge {
         return arr.toString();
     }
 
+    /** Putar berkas unduhan di pemutar bawaan aplikasi (layar penuh landscape). */
+    @JavascriptInterface public boolean dlPlay(String t, String id, String name, String sub) {
+        if (bad(t) || !okSub(sub) || id == null || id.length() < 2) return false;
+        try {
+            String uri;
+            if (id.charAt(0) == 'm' && Build.VERSION.SDK_INT >= 29)
+                uri = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, Long.parseLong(id.substring(1))).toString();
+            else if (id.charAt(0) == 'f') {
+                String n = id.substring(1); if (n.contains("/") || n.contains("..")) return false;
+                File f = new File(dirLama(sub), n); if (!f.exists()) return false;
+                uri = Uri.fromFile(f).toString();
+            } else return false;
+            final String fu = uri, fn = name == null ? "" : name;
+            act.runOnUiThread(() -> act.startActivity(new android.content.Intent(act, PlayerActivity.class).putExtra("uri", fu).putExtra("nama", fn)));
+            return true;
+        } catch (Throwable e) { return false; }
+    }
+
     @JavascriptInterface public boolean dlDelete(String t, String id, String sub) {
         if (bad(t) || !okSub(sub) || id == null || id.length() < 2) return false;
         try {

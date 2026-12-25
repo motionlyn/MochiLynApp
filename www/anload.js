@@ -1,6 +1,6 @@
 /* v80: layar loading singkat bergambar maskot saat membuka AnimeLynn (#anime...).
    Tampil sekali tiap masuk dari luar AnimeLynn (atau saat halaman dibuka langsung di AnimeLynn); pindah antar halaman AnimeLynn tidak memunculkannya lagi.
-   Hilang otomatis begitu isi halaman siap DAN gambar yang terlihat (poster, banner, foto profil) sudah tampil (minimal 0,9 detik agar tidak berkedip, maksimal 5 detik). Gambar: img/maskot.png (latar transparan). */
+   Hilang otomatis begitu isi halaman siap DAN gambar yang terlihat (poster, banner, foto profil) sudah tampil (minimal 0,9 detik agar tidak berkedip, maksimal 5 detik). Gambar: img/maskot-load.webp (v320: animasi maskot, latar transparan, hijau chroma-key sudah dibuang). */
 'use strict';
 (function () {
   const isAn = h => /^#(anime|manga)(\/|$)/.test(h);
@@ -25,7 +25,7 @@
     if (document.getElementById('anLoad')) return;
     const d = document.createElement('div');
     d.id = 'anLoad'; d.className = 'an-load'; d.setAttribute('role', 'status'); d.setAttribute('aria-label', 'Memuat MochiLyn');
-    d.innerHTML = '<img class="an-load-m" src="img/maskot.png?v=82" alt="" width="220" height="215"><div class="an-load-g"><div class="an-load-bar" aria-hidden="true"><span></span></div><p class="an-load-t">Memuat<span>.</span><span>.</span><span>.</span></p></div><p class="an-load-n">MochiLyn</p>';
+    d.innerHTML = '<img class="an-load-m" src="img/maskot-load.webp?v=320" alt="" width="230" height="244"><div class="an-load-g"><div class="an-load-bar" aria-hidden="true"><span></span></div><p class="an-load-t">Memuat<span>.</span><span>.</span><span>.</span></p></div><p class="an-load-n">MochiLyn</p>';
     document.body.appendChild(d); document.body.classList.add('an-loading');
     const t0 = Date.now();
     timer = setInterval(() => {

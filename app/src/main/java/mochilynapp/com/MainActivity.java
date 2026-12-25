@@ -39,6 +39,32 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private FrameLayout root;
+    private View kustom; private WebChromeClient.CustomViewCallback kustomCb;
+
+    private void tutupKustom() {
+        if (kustom == null) return;
+        root.removeView(kustom); kustom = null;
+        web.setVisibility(View.VISIBLE);
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        imersif(false);
+        if (kustomCb != null) { try { kustomCb.onCustomViewHidden(); } catch (Throwable e) { /* abaikan */ } kustomCb = null; }
+    }
+
+    private void imersif(boolean on) {
+        View d = getWindow().getDecorView();
+        d.setSystemUiVisibility(on ? (View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY) : View.SYSTEM_UI_FLAG_VISIBLE);
+    }
+
+    @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f && kustom != null) imersif(true); }
+
+    /** Tombol Home saat layar penuh -> jendela mengambang (Android 8+). */
+    @Override protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (kustom != null && Build.VERSION.SDK_INT >= 26) {
+            try { enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(16, 9)).build()); } catch (Throwable e) { /* abaikan */ }
+        }
+    }
     private AppBridge bridge;
     private WebViewAssetLoader loader;
     private ValueCallback<Uri[]> fileCb;
@@ -107,6 +133,17 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             // poster bawaan Android (ikon putar abu-abu besar) diganti kosong; website memasang poster sendiri
             @Override public android.graphics.Bitmap getDefaultVideoPoster() { return android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888); }
+            // Tombol layar penuh / Landscape pada pemutar situs (requestFullscreen) -> layar penuh sungguhan + landscape
+            @Override public void onShowCustomView(View v, CustomViewCallback cb) {
+                if (kustom != null) { cb.onCustomViewHidden(); return; }
+                kustom = v; kustomCb = cb;
+                v.setBackgroundColor(0xFF000000);
+                root.addView(v, new FrameLayout.LayoutParams(-1, -1));
+                web.setVisibility(View.INVISIBLE);
+                setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                imersif(true);
+            }
+            @Override public void onHideCustomView() { tutupKustom(); }
             @Override public View getVideoLoadingProgressView() { return new View(MainActivity.this); }
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (fileCb != null) fileCb.onReceiveValue(null);
@@ -485,6 +522,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if (kustom != null) { tutupKustom(); return; }
         if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
     }
 

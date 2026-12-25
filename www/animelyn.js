@@ -114,6 +114,7 @@ const AN_IC = {
   prev: 'M6 6h2v12H6zM9.5 12 18 18V6z', next: 'M16 6h2v12h-2zM6 18l8.5-6L6 6z',
   down: 'M11 3h2v9.2l3.6-3.6 1.4 1.4-6 6-6-6 1.4-1.4 3.6 3.6zM5 19h14v2H5z'
 };
+AN_IC.mini = 'M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z';
 const anIc = (n, on) => `<svg viewBox="0 0 24 24" aria-hidden="true"${n === 'heart' || n === 'star' ? ` class="an-ico${on ? ' on' : ''}"` : ''}><path d="${AN_IC[n]}"/></svg>`;
 const anSkipIc = fwd => `<svg viewBox="0 0 24 24" aria-hidden="true"><path ${fwd ? 'transform="translate(24 0) scale(-1 1)" ' : ''}d="M12 5V2L7 6.5 12 11V8a5 5 0 1 1-5 5H5a7 7 0 1 0 7-8z"/><text x="12" y="16" font-size="7" text-anchor="middle" font-weight="700" fill="currentColor">10</text></svg>`;
 
@@ -151,6 +152,60 @@ const anCh = { ch: +localStorage.getItem('anime_ch') === 2 ? 2 : 1, last: 0, rep
 let anChTimer = 0, anChLoop = 0;
 const anChatStop = () => { anChLoop++; clearTimeout(anChTimer); document.body.classList.remove('an-chatfs'); };
 
+/* ---------- v320: jendela mengambang (mini player) ----------
+   Video yang sedang diputar tidak berhenti waktu pindah halaman: dipindah ke jendela kecil yang bisa digeser (jeda / buka episode / tutup).
+   Dipicu otomatis saat keluar dari halaman pemutar (hashchange), atau lewat tombol "Jendela" di pemutar. Di browser desktop tombol itu memakai Picture-in-Picture asli. */
+let anMini = null;
+function anMiniStop() {
+  if (!anMini) return;
+  const m = anMini; anMini = null;
+  try { m.p.save(); m.p.v.pause(); } catch (e) { /* abaikan */ }
+  clearInterval(m.p.timer); window.removeEventListener('pagehide', m.p.hide);
+  m.box.remove();
+}
+function anMiniOn() {
+  const p = anPl;
+  if (!p || !p.pl || !p.pl.isConnected || document.fullscreenElement || document.webkitFullscreenElement) return false;
+  if (!(p.forceMini || (!p.v.paused && !p.v.ended))) return false;
+  try { if (localStorage.getItem('anime_mini') === '0' && !p.forceMini) return false; } catch (e) { /* abaikan */ }
+  anMiniStop(); anPl = null;
+  document.removeEventListener('keydown', p.keys);
+  const box = document.createElement('div'); box.id = 'anMini'; box.className = 'an-mini';
+  box.innerHTML = '<div class="an-mini-bar"><b class="an-mini-t"></b><button type="button" data-m="pp" aria-label="Putar / jeda"></button><button type="button" data-m="ex" aria-label="Buka halaman episode">' + anIc('full') + '</button><button type="button" data-m="x" aria-label="Tutup">✕</button></div>';
+  document.body.appendChild(box); box.prepend(p.pl); p.pl.classList.add('mini'); p.pl.classList.remove('cm', 'fs');
+  const v = p.v, tt = box.querySelector('.an-mini-t'), pp = box.querySelector('[data-m=pp]');
+  tt.textContent = p.judul || 'AnimeLynn';
+  const ic = () => { pp.innerHTML = anIc(v.paused ? 'play' : 'pause'); };
+  v.addEventListener('play', ic); v.addEventListener('pause', ic); ic();
+  anMini = { p, box };
+  let sx = 0, sy = 0, bx = 0, by = 0, drag = false, moved = 0;
+  box.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    drag = true; moved = 0; sx = e.clientX; sy = e.clientY; const r = box.getBoundingClientRect(); bx = r.left; by = r.top;
+    try { box.setPointerCapture(e.pointerId); } catch (er) { /* abaikan */ }
+  });
+  box.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy; moved = Math.max(moved, Math.abs(dx) + Math.abs(dy));
+    const r = box.getBoundingClientRect();
+    box.style.left = Math.max(4, Math.min(innerWidth - r.width - 4, bx + dx)) + 'px';
+    box.style.top = Math.max(4, Math.min(innerHeight - r.height - 4, by + dy)) + 'px';
+    box.style.right = 'auto'; box.style.bottom = 'auto';
+  });
+  const end = e => { if (!drag) return; drag = false; if (moved < 8 && !e.target.closest('button')) { v.paused ? v.play().catch(() => {}) : v.pause(); } };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', () => { drag = false; });
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button[data-m]'); if (!b) return;
+    if (b.dataset.m === 'pp') { v.paused ? v.play().catch(() => {}) : v.pause(); }
+    else if (b.dataset.m === 'x') anMiniStop();
+    else if (b.dataset.m === 'ex') { const id = p.epId; anMiniStop(); location.hash = '#anime/e/' + id; }
+  });
+  if (v.paused && p.forceMini) { /* tetap dijeda; pengguna bisa menekan putar */ }
+  return true;
+}
+// capture: berjalan sebelum router situs mengganti isi halaman, jadi elemen video masih terpasang dan sedang diputar
+window.addEventListener('hashchange', () => { if (anPl && !/^#anime\/e\/\d+/.test(location.hash)) anMiniOn(); }, true);
+
 function anStop(keepFs) {
   if (!anPl) return;
   const p = anPl; anPl = null;
@@ -160,6 +215,7 @@ function anStop(keepFs) {
 }
 async function viewAnime(h) {
   anStop(); anChatStop();
+  if (/^#anime\/e\/\d+/.test(h)) anMiniStop();   // v320: buka halaman pemutar -> jendela mengambang ditutup (video dimuat ulang di halaman)
   document.title = 'AnimeLynn';
   if (chat && !chat.uid && !isOwner()) { try { await refreshMe(); } catch (e) { /* abaikan */ } }
   if (location.hash !== h) return;
@@ -488,7 +544,7 @@ async function anPlayer(epId, keepPl) {
         <div class="an-top"><span>${esc(A.judul)} · ${esc(epName)}</span></div>
         <div class="an-mid"><button type="button" class="sm" id="anPrev" aria-label="Episode sebelumnya"${r.prev ? '' : ' disabled'}>${anIc('prev')}</button><button type="button" id="anB10" aria-label="Mundur 10 detik">${anSkipIc(false)}</button><button type="button" class="big" id="anPp" aria-label="Putar">${anIc('play')}</button><button type="button" id="anF10" aria-label="Maju 10 detik">${anSkipIc(true)}</button><button type="button" class="sm" id="anNext" aria-label="Episode berikutnya"${r.next ? '' : ' disabled'}>${anIc('next')}</button></div>
         <div class="an-bot"><div class="an-seek"><span id="anCur">0:00</span><input type="range" id="anSk" min="0" max="1000" value="0" aria-label="Posisi"><span id="anDur">0:00</span></div>
-          <div class="an-btns"><button type="button" id="anBR">${res}p</button><button type="button" id="anBS" hidden></button><button type="button" id="anBV" aria-label="Suara">${anIc('vol')}</button><button type="button" id="anBL" aria-label="Kecerahan">${anIc('sun')}</button><button type="button" class="an-auto" id="anBA"></button><span class="sp"></span><button type="button" id="anBLk" aria-label="Suka">${anIc('heart', liked)}<span id="anLkN">${likes}</span></button><button type="button" id="anBF" aria-label="Favorit episode">${anIc('star', fav)}</button><button type="button" id="anBK" aria-label="Komentar">${anIc('chat')}</button><button type="button" id="anBX" aria-label="Kecepatan putar">×1</button><button type="button" id="anBFs" aria-label="Layar penuh">${anIc('full')}</button></div>
+          <div class="an-btns"><button type="button" id="anBR">${res}p</button><button type="button" id="anBS" hidden></button><button type="button" id="anBV" aria-label="Suara">${anIc('vol')}</button><button type="button" id="anBL" aria-label="Kecerahan">${anIc('sun')}</button><button type="button" class="an-auto" id="anBA"></button><span class="sp"></span><button type="button" id="anBLk" aria-label="Suka">${anIc('heart', liked)}<span id="anLkN">${likes}</span></button><button type="button" id="anBF" aria-label="Favorit episode">${anIc('star', fav)}</button><button type="button" id="anBK" aria-label="Komentar">${anIc('chat')}</button><button type="button" id="anBX" aria-label="Kecepatan putar">×1</button><button type="button" id="anBMini" aria-label="Jendela mengambang" title="Jendela mengambang">${anIc('mini')}</button><button type="button" id="anBFs" aria-label="Layar penuh">${anIc('full')}</button></div>
           <div class="an-pop" id="anPop" hidden></div></div></div>
       <div class="an-err" id="anEr" hidden></div>
       <div class="an-sheet" id="anSh" hidden><div class="an-sh-h"><b>Komentar · ${esc(A.judul)}</b><button type="button" id="anShX" aria-label="Tutup">✕</button></div><div id="anShB"></div></div>
@@ -549,7 +605,7 @@ async function anPlayer(epId, keepPl) {
   v.addEventListener('playing', () => { $('#anSp').hidden = true; });
   v.addEventListener('canplay', () => { $('#anSp').hidden = true; });
   v.addEventListener('volumechange', setVol);
-  v.addEventListener('ended', () => { save(true); if (r.next && autoNext) goEp(r.next); });
+  v.addEventListener('ended', () => { save(true); if (r.next && autoNext && !pl.classList.contains('mini')) goEp(r.next); });
   v.addEventListener('error', () => {
     if (!lastOk || !v.getAttribute('src')) return;
     const L = curLink(), er = $('#anEr');
@@ -699,6 +755,14 @@ async function anPlayer(epId, keepPl) {
     else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
   };
   $('#anBFs').onclick = fullscreen;
+  // v320: jendela mengambang. Browser desktop -> Picture-in-Picture asli; aplikasi / HP -> jendela mini di dalam situs yang tetap ada saat pindah halaman
+  $('#anBMini').onclick = async () => {
+    if (document.pictureInPictureEnabled && !window.mochiDl && v.requestPictureInPicture && !pl.classList.contains('emb')) {
+      try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await v.requestPictureInPicture(); return; } catch (e) { /* jatuh ke jendela mini */ }
+    }
+    if (anPl) anPl.forceMini = true;
+    location.hash = '#anime/a/' + A.id;
+  };
 
   /* simpan posisi (lokal selalu, server kalau sudah masuk) */
   function save(force) {
@@ -718,7 +782,7 @@ async function anPlayer(epId, keepPl) {
   const hide = () => save();
   document.addEventListener('keydown', keys); window.addEventListener('pagehide', hide);
   const timer = setInterval(() => { if (!v.isConnected) { clearInterval(timer); return; } if (!v.paused) save(); }, 15000);
-  anPl = { v, save, keys, hide, timer };
+  anPl = { v, save, keys, hide, timer, pl, epId: E.id, judul: `${A.judul} · ${epName}` };
   if (typeof anRoomHook === 'function') anRoomHook(v, E);
 
   setPp(); setVol(); setSource(false);
