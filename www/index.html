@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://lh3.googleusercontent.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&display=swap" rel="stylesheet">
 <script>try{var t=localStorage.getItem('tema');if(t==='gelap'||t==='terang')document.documentElement.dataset.tema=t;var u=localStorage.getItem('tema_ui');if(u==='simple'||u==='klasik')document.documentElement.dataset.ui=u;var g=localStorage.getItem('tema_gaya');if(g==='lama'||g==='hijau'){document.documentElement.dataset.gaya=g;document.querySelector('meta[name=theme-color]').setAttribute('content',g==='hijau'?'#0B3D26':'#12342B')}}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=320">
+<link rel="stylesheet" href="style.css?v=322">
 <link rel="stylesheet" href="ui124.css?v=128">
 </head>
 <body>
@@ -92,6 +92,7 @@
       <label class="fld" id="cotpWrap" hidden>Kode OTP dari email<input id="cotp" inputmode="numeric" autocomplete="one-time-code" maxlength="10" pattern="[0-9 ]{6,10}" placeholder="6 digit"></label>
       <p class="hint" id="cotpInfo"></p>
       <div class="row" id="cotpBar" hidden><button type="button" class="mini" id="cResend">Kirim ulang kode</button><button type="button" class="mini" id="cBack">Ubah data</button></div>
+      <div id="cCap" hidden></div>
       <p class="err" id="chatAuthErr" role="alert"></p>
       <button class="btn" id="chatAuthBtn">Masuk</button>
       <div class="row" id="cLinks"><button type="button" class="mini" id="cLupa">Lupa sandi?</button><button type="button" class="mini" id="cLupaBack" hidden>Kembali ke Masuk</button></div>
@@ -123,7 +124,8 @@
 <script src="config.js"></script>
 <script src="wall.js?v=131"></script>
 <script src="qr.js?v=103"></script>
-<script src="app.js?v=319"></script>
+<script src="captcha.js?v=321"></script>
+<script src="app.js?v=321"></script>
 <script src="troli.js?v=131"></script>
 <script src="menu.js?v=318"></script>
 <script src="games.js?v=166"></script>
@@ -157,10 +159,10 @@
 <script src="banner.js?v=245"></script>
 <script src="mochaai.js?v=241"></script>
 <script src="animelyn.js?v=320"></script>
-<script src="anprofil.js?v=319"></script>
+<script src="anprofil.js?v=322"></script>
 <script src="mangalyn.js?v=175"></script>
 <script src="nimegami.js?v=168"></script>
-<script src="login.js?v=214"></script>
+<script src="login.js?v=321"></script>
 <script src="kustom.js?v=182"></script>
 <script src="idakun.js?v=175"></script>
 <script src="owner.js?v=214"></script>

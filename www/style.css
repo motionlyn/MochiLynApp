@@ -2183,3 +2183,15 @@ html[data-ui="simple"] .tv-img{border-width:1px}
 .an-mini-t{flex:1;min-width:0;font-size:.7rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:4px}
 .an-mini-bar button{width:30px;height:30px;display:grid;place-items:center;border:0;background:none;color:#fff;font-size:.95rem;font-weight:800;cursor:pointer;padding:0}
 .an-mini-bar button svg{width:18px;height:18px;fill:currentColor}
+
+/* v321: captcha Login / Daftar (warna mengikuti tema) */
+.cap-wrap[hidden]{display:none}
+.cap{display:grid;gap:8px;font-weight:700}
+.cap-lbl{font-size:.9rem}
+.cap-row{display:flex;gap:8px;align-items:stretch}
+.cap-cv{width:min(100%,220px);aspect-ratio:220/70;border:2px solid var(--ink);border-radius:8px;background:var(--card);touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.cap-re{width:44px;font-size:1.2rem;line-height:1;padding:0}
+.cap-in{width:100%;padding:10px 12px;font:inherit;font-weight:700;letter-spacing:.35em;text-align:center;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink)}
+
+/* v322 */
+.an-dlhome{display:grid;gap:8px;padding:16px;border:2px solid var(--ink);border-radius:12px;background:var(--card)}

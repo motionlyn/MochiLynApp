@@ -2,6 +2,7 @@ package mochilynapp.com;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -64,6 +65,11 @@ public class AppBridge {
     }
 
     /** Warna status bar / bilah navigasi mengikuti tema situs (hex #RRGGBB). */
+    @JavascriptInterface public void tema(String t, String bg, String ink, String card, String acc) {
+        if (bad(t)) return;
+        try { Tema.simpan(act, Color.parseColor(bg), Color.parseColor(ink), Color.parseColor(card), Color.parseColor(acc)); } catch (Throwable e) { /* abaikan */ }
+    }
+
     @JavascriptInterface public void barColor(String t, final String hex) {
         if (bad(t) || hex == null || !hex.matches("^#[0-9a-fA-F]{6}$")) return;
         act.runOnUiThread(() -> act.setBars(android.graphics.Color.parseColor(hex), true));
@@ -212,22 +218,59 @@ public class AppBridge {
         return arr.toString();
     }
 
-    /** Putar berkas unduhan di pemutar bawaan aplikasi (layar penuh landscape). */
+    /** Buka Pustaka Unduhan (layar asli: daftar + thumbnail + pemutar). */
+    @JavascriptInterface public boolean dlOpen(String t, String sub) {
+        if (bad(t) || !okSub(sub)) return false;
+        act.runOnUiThread(() -> act.startActivity(new android.content.Intent(act, UnduhanActivity.class).putExtra("sub", sub)));
+        return true;
+    }
+
+    /** Daftar berkas (tanpa token, untuk layar asli): [{id,name,size,t}] terbaru dulu. */
+    static java.util.List<String[]> daftar(android.content.Context c, String sub) {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                try (android.database.Cursor q = c.getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_ADDED},
+                        MediaStore.MediaColumns.RELATIVE_PATH + "=?", new String[]{rel(sub) + "/"}, MediaStore.MediaColumns.DATE_ADDED + " DESC")) {
+                    while (q != null && q.moveToNext()) out.add(new String[]{"m" + q.getLong(0), q.getString(1), String.valueOf(q.getLong(2)), String.valueOf(q.getLong(3))});
+                }
+            } else {
+                File[] fs = dirLama(sub).listFiles();
+                if (fs != null) {
+                    java.util.Arrays.sort(fs, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+                    for (File f : fs) if (f.isFile()) out.add(new String[]{"f" + f.getName(), f.getName(), String.valueOf(f.length()), String.valueOf(f.lastModified() / 1000)});
+                }
+            }
+        } catch (Throwable e) { /* kembalikan yang terkumpul */ }
+        return out;
+    }
+
+    static Uri uriDari(String id, String sub) {
+        try {
+            if (id.charAt(0) == 'm' && Build.VERSION.SDK_INT >= 29) return android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, Long.parseLong(id.substring(1)));
+            if (id.charAt(0) == 'f') { String n = id.substring(1); if (n.contains("/") || n.contains("..")) return null; File f = new File(dirLama(sub), n); return f.exists() ? Uri.fromFile(f) : null; }
+        } catch (Throwable e) { /* abaikan */ }
+        return null;
+    }
+
+    static boolean hapusBerkas(android.content.Context c, String id, String sub) {
+        try {
+            if (id.charAt(0) == 'm' && Build.VERSION.SDK_INT >= 29)
+                return c.getContentResolver().delete(android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, Long.parseLong(id.substring(1))),
+                    MediaStore.MediaColumns.RELATIVE_PATH + "=?", new String[]{rel(sub) + "/"}) > 0;
+            if (id.charAt(0) == 'f') { String n = id.substring(1); if (n.contains("/") || n.contains("..")) return false; return new File(dirLama(sub), n).delete(); }
+        } catch (Throwable e) { /* abaikan */ }
+        return false;
+    }
+
+    /** Putar berkas unduhan di pemutar bawaan aplikasi. */
     @JavascriptInterface public boolean dlPlay(String t, String id, String name, String sub) {
         if (bad(t) || !okSub(sub) || id == null || id.length() < 2) return false;
-        try {
-            String uri;
-            if (id.charAt(0) == 'm' && Build.VERSION.SDK_INT >= 29)
-                uri = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, Long.parseLong(id.substring(1))).toString();
-            else if (id.charAt(0) == 'f') {
-                String n = id.substring(1); if (n.contains("/") || n.contains("..")) return false;
-                File f = new File(dirLama(sub), n); if (!f.exists()) return false;
-                uri = Uri.fromFile(f).toString();
-            } else return false;
-            final String fu = uri, fn = name == null ? "" : name;
-            act.runOnUiThread(() -> act.startActivity(new android.content.Intent(act, PlayerActivity.class).putExtra("uri", fu).putExtra("nama", fn)));
-            return true;
-        } catch (Throwable e) { return false; }
+        if (uriDari(id, sub) == null) return false;
+        final String fi = id, fs = sub;
+        act.runOnUiThread(() -> act.startActivity(new android.content.Intent(act, PlayerActivity.class).putExtra("id", fi).putExtra("sub", fs)));
+        return true;
     }
 
     @JavascriptInterface public boolean dlDelete(String t, String id, String sub) {

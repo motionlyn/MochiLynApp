@@ -154,6 +154,11 @@ function anDlInfo(name) {
 async function anUnduhanBody(box) {
   const D = window.mochiDl;
   if (!D) { box.innerHTML = '<p class="note">Unduhan tersedia di aplikasi MochiLyn.</p>'; return; }
+  if (D.buka) {   // v322: aplikasi punya layar Unduhan sendiri (thumbnail + pemutar portrait/landscape)
+    box.innerHTML = '<div class="an-dlhome"><b>Pustaka Unduhan</b><p class="note">Semua episode yang sudah kamu unduh ada di layar Unduhan khusus: ada thumbnail, bisa ditonton tanpa internet, dan pemutarnya bisa portrait maupun landscape.</p><button type="button" class="btn" id="anDlBuka">Buka Unduhan</button></div>';
+    $('#anDlBuka').onclick = () => D.buka();
+    return;
+  }
   box.innerHTML = '<p class="note">Memuat…</p>';
   let l = []; try { l = await D.list(); } catch (e) { l = []; }
   if (!$('#anPB') || anPTab !== 'unduhan') return;

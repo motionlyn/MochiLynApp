@@ -94,6 +94,7 @@
         });
       },
       batal: function () { if (cur) { try { B.dlCancel(T, cur); } catch (e) { /* abaikan */ } } },
+      buka: function () { try { return B.dlOpen(T, 'AnimeLynn'); } catch (e) { return false; } },
       list: function () { return new Promise(function (ok) { try { ok(JSON.parse(B.dlList(T, 'AnimeLynn') || '[]')); } catch (e) { ok([]); } }); },
       hapus: function (id) { try { return B.dlDelete(T, id, 'AnimeLynn'); } catch (e) { return false; } },
       putar: function (x) {
@@ -124,6 +125,16 @@
       if (/^#[0-9a-f]{6}$/i.test(c) && c !== barLalu) { barLalu = c; B.barColor(T, c); }
     } catch (e) { /* abaikan */ }
   }
+  // warna tema untuk layar asli (Unduhan & pemutar)
+  var temaLalu = '', probe = null;
+  function warnaVar(v) { if (!probe) { probe = document.createElement('i'); probe.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;height:1px;pointer-events:none'; (document.body || document.documentElement).appendChild(probe); } probe.style.color = ''; probe.style.color = 'var(' + v + ')'; return hex(getComputedStyle(probe).color); }
+  function sinkronTema() {
+    try {
+      var a = [warnaVar('--bg'), warnaVar('--ink'), warnaVar('--card'), warnaVar('--focus')], k = a.join();
+      if (a.every(function (x) { return /^#[0-9a-f]{6}$/i.test(x); }) && k !== temaLalu) { temaLalu = k; B.tema(T, a[0], a[1], a[2], a[3]); }
+    } catch (e) { /* abaikan */ }
+  }
+  setInterval(sinkronTema, 1500); window.addEventListener('load', sinkronTema);
   setInterval(sinkronBar, 1200); window.addEventListener('load', sinkronBar); document.addEventListener('DOMContentLoaded', sinkronBar);
 
   // "Pasang aplikasi" (PWA) tidak berlaku di dalam aplikasi: sembunyikan tombol + judul bagiannya

@@ -652,6 +652,12 @@ function resendCd(n) {
 }
 const RESEND_SEC = 5; // jeda tombol "Kirim ulang kode"
 const authBtnText = () => chatMode === 'masuk' ? 'Masuk' : !otpSent ? 'Kirim kode OTP' : chatMode === 'lupa' ? 'Verifikasi & ganti sandi' : 'Verifikasi & buat akun';
+/* v321: captcha dialog Chat lama (Masuk / Daftar langkah isi data) */
+let chatCap = null;
+function chatCapSync() {
+  if (!chatCap && typeof capMount === 'function' && $('#cCap')) chatCap = capMount($('#cCap'));
+  if (chatCap) chatCap.show(chatMode === 'masuk' || (chatMode === 'daftar' && !otpSent));
+}
 function otpStep(on) {
   otpSent = on;
   clearInterval(otpTimer); otpTimer = 0;
@@ -662,6 +668,7 @@ function otpStep(on) {
   if (!on) $('#cotpInfo').textContent = '';
   $('#chatAuthBtn').textContent = authBtnText();
   if (on) { $('#cotp').value = ''; resendCd(RESEND_SEC); $('#cotp').focus(); }
+  chatCapSync();
 }
 async function verifyOtp(mail) {
   const v = await fetch(cfg.SUPABASE_URL + '/auth/v1/verify', {
@@ -711,6 +718,7 @@ function setChatMode(m) {
   if (!keep) otpStep(false);
   $('#chatAuthBtn').textContent = authBtnText();
   $('#chatAuthErr').textContent = '';
+  chatCapSync(); if (chatCap) chatCap.refresh();
   $('#chatAuthHint').textContent = reg
     ? 'Username 3–20 karakter (huruf, angka, _). Daftar wajib verifikasi email dengan kode OTP (satu email untuk satu akun). Lupa password? Reset lewat OTP email di tab Masuk.'
     : lupa
@@ -756,6 +764,8 @@ $('#chatAuthForm').onsubmit = async e => {
   const err = $('#chatAuthErr'), btn = $('#chatAuthBtn');
   const u = $('#cu').value.trim(), p = $('#cp').value;
   err.textContent = '';
+  chatCapSync();
+  if (chatCap && (chatMode === 'masuk' || (chatMode === 'daftar' && !otpSent))) { const m = chatCap.cek(); if (m) { err.textContent = m; return; } }
   btn.disabled = true;
   try {
     let r;

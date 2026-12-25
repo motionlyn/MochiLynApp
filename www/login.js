@@ -53,6 +53,8 @@ function lgCd(n) {
   tick(); LG.timer = setInterval(tick, 1000);
 }
 const lgBtnText = () => LG.mode === 'masuk' ? 'Masuk' : !LG.otp ? 'Kirim kode OTP' : LG.mode === 'lupa' ? 'Verifikasi & ganti sandi' : 'Verifikasi & buat akun';
+/* captcha hanya untuk Masuk dan Daftar (langkah isi data); tidak di Lupa sandi / langkah kode OTP */
+function lgCapSync() { if (LG.cap) LG.cap.show(LG.mode === 'masuk' || (LG.mode === 'daftar' && !LG.otp)); }
 function lgOtpStep(on) {
   LG.otp = on; clearInterval(LG.timer);
   ['#lgU', '#lgE', '#lgP', '#lgP2'].forEach(s => { $(s).readOnly = on; });
@@ -60,6 +62,7 @@ function lgOtpStep(on) {
   if (!on) $('#lgOtpInfo').textContent = '';
   $('#lgBtn').textContent = lgBtnText();
   if (on) { $('#lgOtp').value = ''; lgCd(LG_RESEND); $('#lgOtp').focus(); }
+  lgCapSync();
 }
 function lgMode(m) {
   const keep = LG.otp && m !== 'masuk' && m === LG.mode;
@@ -73,14 +76,16 @@ function lgMode(m) {
   $('#lgP').autocomplete = otpMode ? 'new-password' : 'current-password';
   $('#lgLupa').hidden = m !== 'masuk'; $('#lgLupaBack').hidden = !lupa;
   if (!keep) lgOtpStep(false);
-  $('#lgBtn').textContent = lgBtnText(); lgErr('');
+  $('#lgBtn').textContent = lgBtnText(); lgErr(''); lgCapSync(); if (LG.cap) LG.cap.refresh();
   $('#lgHint').textContent = reg ? 'Username 3–20 karakter (huruf, angka, _). Daftar wajib verifikasi email dengan kode OTP (satu email untuk satu akun).'
     : lupa ? 'Masukkan email akunmu dan password baru. Kode OTP dikirim ke email itu. Hanya akun yang didaftarkan dengan email yang bisa direset.'
       : 'Masuk cukup username + password, tanpa OTP. Belum punya akun? Pilih Daftar.';
 }
 async function lgSubmit(e) {
   e.preventDefault();
-  const btn = $('#lgBtn'), u = $('#lgU').value.trim(), p = $('#lgP').value; lgErr(''); btn.disabled = true;
+  const btn = $('#lgBtn'), u = $('#lgU').value.trim(), p = $('#lgP').value; lgErr('');
+  if (LG.cap && (LG.mode === 'masuk' || (LG.mode === 'daftar' && !LG.otp))) { const m = LG.cap.cek(); if (m) return lgErr(m); }
+  btn.disabled = true;
   try {
     let r;
     if (LG.mode === 'masuk') r = await rpc('chat_masuk', { p_username: u, p_password: p });
@@ -145,6 +150,7 @@ function lgForm(mode) {
         <label class="fld" id="lgOtpWrap" hidden>Kode OTP dari email<input id="lgOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="10" pattern="[0-9 ]{6,10}" placeholder="6 digit"></label>
         <p class="hint" id="lgOtpInfo"></p>
         <div class="row" id="lgOtpBar" hidden><button type="button" class="mini" id="lgResend">Kirim ulang kode</button><button type="button" class="mini" id="lgBack">Ubah data</button></div>
+        <div id="lgCap" hidden></div>
         <p class="err" id="lgErr" role="alert"></p>
         <button class="btn" id="lgBtn">Masuk</button>
         <div class="row"><button type="button" class="mini" id="lgLupa">Lupa sandi?</button><button type="button" class="mini" id="lgLupaBack" hidden>Kembali ke Masuk</button></div>
@@ -153,6 +159,7 @@ function lgForm(mode) {
       <div class="lg-alt"><a class="mini" href="#">Lanjut tanpa login</a><button type="button" class="mini" id="lgOwner">Masuk sebagai Owner</button></div>
     </section>`;
   LG.otp = false;
+  LG.cap = typeof capMount === 'function' ? capMount($('#lgCap')) : null;
   $('#lgTabMasuk').onclick = () => lgMode('masuk'); $('#lgTabDaftar').onclick = () => lgMode('daftar');
   $('#lgLupa').onclick = () => lgMode('lupa'); $('#lgLupaBack').onclick = () => lgMode('masuk');
   $('#lgForm').onsubmit = lgSubmit;
